@@ -13,6 +13,11 @@ import Login from '@/modules/auth/views/Login';
 import Register from '@/pages/Register';
 import VerifyOtp from '@/pages/VerifyOtp';
 import ActivationCodePage from '@/pages/ActivationCodePage';
+
+// Pages - Publiques (vitrine)
+import HomePage from '@/pages/public/HomePage';
+import ServicesPage from '@/pages/public/ServicesPage';
+import PricingPublicPage from '@/pages/public/PricingPublicPage';
 import { ExpiryWarningBanner } from '@/components/ExpiryWarningBanner';
 
 // Layouts
@@ -277,6 +282,9 @@ export default function AppRoutes() {
 
       {/* ROUTES PUBLIQUES */}
       <Route element={<PublicLayout />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/services" element={<ServicesPage />} />
+        <Route path="/tarifs" element={<PricingPublicPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/verify-otp" element={<VerifyOtp />} />
@@ -299,10 +307,6 @@ export default function AppRoutes() {
       </Route>
       
       {/* ROUTES ADMIN (toutes ces routes sont accessibles à admin, super_admin et autres rôles backoffice) */}
-      <Route path="/" element={<AdminLayout />}>
-        <Route index element={<Navigate to="/bienvenue" replace />} />
-      </Route>
-      
       <Route path="/bienvenue" element={<AdminLayout />}>
         <Route index element={<BranchWelcomePage />} />
       </Route>
