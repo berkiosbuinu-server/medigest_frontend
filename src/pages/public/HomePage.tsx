@@ -1,4 +1,3 @@
-import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -12,11 +11,12 @@ import {
   AlertTriangle,
   CalendarClock,
   Sparkles,
+  type LucideIcon,
 } from 'lucide-react';
 import PublicShell from './PublicShell';
 import { TXT, tr, useLang } from './i18n';
 
-const ICONS: Record<string, ComponentType<{ size?: number; className?: string }>> = {
+const ICONS: Record<string, LucideIcon> = {
   pos: ShoppingCart,
   stock: PackageSearch,
   finance: Wallet,

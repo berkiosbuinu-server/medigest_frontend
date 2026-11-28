@@ -1,10 +1,9 @@
-import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
-import { Code2, Workflow, BrainCircuit, Languages, Server, Check } from 'lucide-react';
+import { Code2, Workflow, BrainCircuit, Languages, Server, Check, type LucideIcon } from 'lucide-react';
 import PublicShell from './PublicShell';
 import { TXT, tr, useLang } from './i18n';
 
-const ICONS: Record<string, ComponentType<{ size?: number; className?: string }>> = {
+const ICONS: Record<string, LucideIcon> = {
   dev: Code2,
   auto: Workflow,
   ai: BrainCircuit,
