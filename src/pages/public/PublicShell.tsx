@@ -12,6 +12,7 @@ export default function PublicShell({ children }: { children: ReactNode }) {
   const links = [
     { to: '/', label: tr(TXT.nav.home, lang), end: true },
     { to: '/services', label: tr(TXT.nav.services, lang) },
+    { to: '/formations', label: tr(TXT.nav.training, lang) },
     { to: '/tarifs', label: tr(TXT.nav.pricing, lang) },
   ];
 

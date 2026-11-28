@@ -54,6 +54,7 @@ export const TXT = {
   nav: {
     home: t('Accueil', 'Home', 'Inicio'),
     services: t('Nos services', 'Our services', 'Servicios'),
+    training: t('Formations', 'Training', 'Formaciones'),
     pricing: t('Tarifs', 'Pricing', 'Precios'),
     login: t('Se connecter', 'Log in', 'Iniciar sesión'),
     signup: t('Créer un compte', 'Create an account', 'Crear una cuenta'),
@@ -231,6 +232,12 @@ export const TXT = {
       'Hands-on training for individuals, professionals and companies.',
       'Formaciones prácticas para particulares, profesionales y empresas.',
     ),
+    trainingCardDesc: t(
+      'Informatique, langues, entrepreneuriat et encadrement des enfants à domicile : découvrez toutes nos formations.',
+      'IT, languages, entrepreneurship and in-home child tutoring: discover all our training programs.',
+      'Informática, idiomas, emprendimiento y acompañamiento de niños a domicilio: descubra todas nuestras formaciones.',
+    ),
+    trainingCardCta: t('Découvrir les formations', 'Discover our training', 'Descubrir las formaciones'),
     solutionsTitle: t('Solutions & hébergement', 'Solutions & hosting', 'Soluciones y alojamiento'),
     training: [
       {

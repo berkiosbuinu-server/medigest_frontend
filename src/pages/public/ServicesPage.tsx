@@ -1,18 +1,8 @@
 import { Link } from 'react-router-dom';
-import { Code2, Workflow, BrainCircuit, Languages, Server, Check, Laptop, Baby, Rocket, type LucideIcon } from 'lucide-react';
+import { ArrowRight, GraduationCap } from 'lucide-react';
 import PublicShell from './PublicShell';
+import ServiceCard from './ServiceCard';
 import { TXT, tr, useLang } from './i18n';
-
-const ICONS: Record<string, LucideIcon> = {
-  dev: Code2,
-  auto: Workflow,
-  ai: BrainCircuit,
-  host: Server,
-  it: Laptop,
-  lang: Languages,
-  kids: Baby,
-  entre: Rocket,
-};
 
 export default function ServicesPage() {
   const [lang] = useLang();
@@ -27,27 +17,29 @@ export default function ServicesPage() {
         </div>
       </section>
 
-      {/* Solutions & hébergement */}
       <section className="pb-16 bg-white">
         <div className="max-w-6xl mx-auto px-4">
-          <h2 className="mb-6 text-2xl font-black tracking-tight text-slate-900">{tr(s.solutionsTitle, lang)}</h2>
           <div className="grid gap-6 md:grid-cols-2">
             {s.items.map((it) => (
               <ServiceCard key={it.k} k={it.k} title={tr(it.title, lang)} desc={tr(it.desc, lang)} points={it.points.map((p) => tr(p, lang))} />
             ))}
-          </div>
-        </div>
-      </section>
 
-      {/* Formations */}
-      <section className="pb-20 bg-white">
-        <div className="max-w-6xl mx-auto px-4">
-          <h2 className="text-2xl font-black tracking-tight text-slate-900">{tr(s.trainingTitle, lang)}</h2>
-          <p className="mt-2 mb-6 text-slate-600">{tr(s.trainingSub, lang)}</p>
-          <div className="grid gap-6 md:grid-cols-2">
-            {s.training.map((it) => (
-              <ServiceCard key={it.k} k={it.k} title={tr(it.title, lang)} desc={tr(it.desc, lang)} points={it.points.map((p) => tr(p, lang))} />
-            ))}
+            {/* Formations : ouvre la page dédiée */}
+            <Link
+              to="/formations"
+              className="group md:col-span-2 flex flex-col sm:flex-row sm:items-center gap-6 rounded-3xl bg-linear-to-br from-blue-600 to-blue-800 p-8 text-white shadow-xl shadow-blue-100 hover:-translate-y-0.5 transition-all"
+            >
+              <span className="h-14 w-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center">
+                <GraduationCap size={28} />
+              </span>
+              <span className="flex-1">
+                <span className="block text-xl font-bold">{tr(TXT.nav.training, lang)}</span>
+                <span className="mt-1 block text-blue-100 leading-relaxed">{tr(s.trainingCardDesc, lang)}</span>
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 font-bold text-blue-700 group-hover:bg-blue-50">
+                {tr(s.trainingCardCta, lang)} <ArrowRight size={18} />
+              </span>
+            </Link>
           </div>
         </div>
       </section>
@@ -67,30 +59,5 @@ export default function ServicesPage() {
         </div>
       </section>
     </PublicShell>
-  );
-}
-
-function ServiceCard({ k, title, desc, points }: { k: string; title: string; desc: string; points: string[] }) {
-  const Icon = ICONS[k];
-  return (
-    <article className="rounded-3xl border border-slate-100 bg-white p-8 shadow-sm hover:shadow-xl hover:shadow-blue-50 hover:border-blue-100 transition-all">
-      <div className="h-14 w-14 rounded-2xl bg-linear-to-br from-blue-500 to-blue-700 text-white flex items-center justify-center shadow-lg shadow-blue-100">
-        <Icon size={26} />
-      </div>
-      <h3 className="mt-6 text-xl font-bold text-slate-900">{title}</h3>
-      <p className="mt-2 text-slate-600 leading-relaxed">{desc}</p>
-      {points.length > 0 && (
-        <ul className="mt-5 space-y-2">
-          {points.map((p, i) => (
-            <li key={i} className="flex items-center gap-2 text-sm font-medium text-slate-700">
-              <span className="h-5 w-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-                <Check size={12} strokeWidth={3} />
-              </span>
-              {p}
-            </li>
-          ))}
-        </ul>
-      )}
-    </article>
   );
 }

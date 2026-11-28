@@ -17,6 +17,7 @@ import ActivationCodePage from '@/pages/ActivationCodePage';
 // Pages - Publiques (vitrine)
 import HomePage from '@/pages/public/HomePage';
 import ServicesPage from '@/pages/public/ServicesPage';
+import FormationsPage from '@/pages/public/FormationsPage';
 import PricingPublicPage from '@/pages/public/PricingPublicPage';
 import { ExpiryWarningBanner } from '@/components/ExpiryWarningBanner';
 
@@ -286,6 +287,7 @@ export default function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/services" element={<ServicesPage />} />
+        <Route path="/formations" element={<FormationsPage />} />
         <Route path="/tarifs" element={<PricingPublicPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />

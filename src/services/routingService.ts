@@ -13,7 +13,7 @@ export interface RoutingDecision {
 }
 
 export const ROUTE_CONFIG = {
-  public: ['/', '/services', '/tarifs', '/login', '/register', '/forgot-password', '/verify-otp', '/out-of-service'] as const,
+  public: ['/', '/services', '/formations', '/tarifs', '/login', '/register', '/forgot-password', '/verify-otp', '/out-of-service'] as const,
   subscription: ['/subscription', '/payment', '/payment-success', '/activate-code'] as const,
   roleDefaults: {
     super_admin: '/super-admin',
