@@ -717,7 +717,7 @@ export default function Register(): React.ReactElement {
           
           <div>
             <div className="text-2xl font-bold tracking-tighter mb-8 flex items-center gap-2">
-              <span className="bg-white/20 p-2 rounded-xl">💊</span>
+              <span className="bg-white rounded-xl p-1.5 h-11 w-11 flex items-center justify-center"><img src="/logo-icon.png" alt="" className="h-full w-full object-contain" /></span>
               Medigest
             </div>
             

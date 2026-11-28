@@ -526,14 +526,17 @@ const Sidebar: React.FC = () => {
       >
         {/* En-tête */}
         <div className="p-4 sm:p-6 flex items-center justify-between border-b border-slate-100">
-          <div>
-            <div className="text-xl sm:text-2xl font-bold text-blue-600 tracking-tight">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logo-icon.png" alt="" className="h-10 w-10 shrink-0 object-contain" />
+            <div className="min-w-0">
+            <div className="text-lg sm:text-xl font-bold text-blue-600 tracking-tight">
               MedigestPro
             </div>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-[8px] sm:text-[10px] text-slate-400 uppercase font-bold tracking-widest">
                 {formatRole(userRole)}
               </span>
+            </div>
             </div>
           </div>
           

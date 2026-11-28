@@ -309,7 +309,10 @@ export default function Login() {
             <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-100 hover:text-white">
               <Home size={16} /> Retour à l'accueil
             </Link>
-            <h2 className="mt-10 text-3xl font-black leading-tight">
+            <div className="mt-8 inline-block rounded-2xl bg-white p-3 shadow-lg">
+              <img src="/logo.png" alt="MedigestPro" className="h-14 w-auto" />
+            </div>
+            <h2 className="mt-8 text-3xl font-black leading-tight">
               Bon retour sur<br />MedigestPro
             </h2>
             <p className="mt-3 text-blue-100 text-sm leading-relaxed">
@@ -330,13 +333,13 @@ export default function Login() {
         <div className="p-8 sm:p-10 max-w-lg mx-auto">
           {/* Logo et titre */}
           <div className="flex flex-col items-center mb-8">
-            <div className={`h-16 w-16 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg ${
-              mode === 'login'
-                ? 'bg-linear-to-br from-red-500 to-red-600'
-                : 'bg-linear-to-br from-blue-500 to-blue-600'
-            }`}>
-              {mode === 'login' ? <Shield size={32} /> : <KeyRound size={32} />}
-            </div>
+            {mode === 'login' ? (
+              <img src="/logo-icon.png" alt="MedigestPro" className="h-20 w-20 mb-3 object-contain" />
+            ) : (
+              <div className="h-16 w-16 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg bg-linear-to-br from-blue-500 to-blue-600">
+                <KeyRound size={32} />
+              </div>
+            )}
             <h1 className="text-3xl font-bold text-slate-800">
               {mode === 'login' ? 'MediGest Pro' : mode === 'forgot_password' ? 'Récupération' : 'Nouveau mot de passe'}
             </h1>

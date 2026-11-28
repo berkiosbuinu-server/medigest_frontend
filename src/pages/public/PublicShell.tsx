@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Menu, X, Pill, Globe } from 'lucide-react';
+import { Menu, X, Globe } from 'lucide-react';
 import NewsTicker from '@/components/NewsTicker';
 import { LANGS, TXT, tr, useLang } from './i18n';
 
@@ -45,13 +45,8 @@ export default function PublicShell({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-100">
         <NewsTicker />
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <span className="h-9 w-9 rounded-xl bg-linear-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white shadow-md shadow-blue-200">
-              <Pill size={18} />
-            </span>
-            <span className="font-extrabold text-lg tracking-tight text-slate-900">
-              Medigest<span className="text-blue-600">Pro</span>
-            </span>
+          <Link to="/" className="flex items-center shrink-0" aria-label="MedigestPro">
+            <img src="/logo.png" alt="MedigestPro" className="h-12 w-auto" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-1">
@@ -120,8 +115,8 @@ export default function PublicShell({ children }: { children: ReactNode }) {
         <div className="max-w-6xl mx-auto px-4 py-12 grid gap-8 md:grid-cols-3">
           <div>
             <div className="flex items-center gap-2.5 mb-3">
-              <span className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white">
-                <Pill size={18} />
+              <span className="h-11 w-11 rounded-xl bg-white flex items-center justify-center p-1">
+                <img src="/logo-icon.png" alt="" className="h-full w-full object-contain" />
               </span>
               <span className="font-extrabold text-lg text-white">MedigestPro</span>
             </div>
