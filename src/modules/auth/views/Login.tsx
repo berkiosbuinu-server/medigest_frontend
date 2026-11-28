@@ -15,6 +15,13 @@ import {
   Eye,
   EyeOff,
   X,
+  Sparkles,
+  ArrowRight,
+  CheckCircle2,
+  Home,
+  Package,
+  TrendingUp,
+  WifiOff,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -218,7 +225,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-slate-50 to-slate-100 flex items-center justify-center p-4 relative">
+    <div className="min-h-screen bg-linear-to-br from-blue-50 via-white to-indigo-50 flex items-center justify-center p-4 relative">
       {/* Bouton Super Admin */}
       <div className="fixed bottom-6 right-6 z-40">
         <button
@@ -293,8 +300,34 @@ export default function Login() {
       )}
 
       {/* Formulaire principal */}
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
-        <div className="p-8">
+      <div className="w-full max-w-5xl grid lg:grid-cols-5 bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+        {/* Panneau d'accueil (visible sur grand écran) */}
+        <aside className="hidden lg:flex lg:col-span-2 flex-col justify-between bg-linear-to-br from-blue-600 via-blue-700 to-indigo-800 p-10 text-white relative overflow-hidden">
+          <div className="absolute -top-20 -right-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" aria-hidden />
+          <div className="absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-sky-300/20 blur-3xl" aria-hidden />
+          <div className="relative">
+            <Link to="/" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-100 hover:text-white">
+              <Home size={16} /> Retour à l'accueil
+            </Link>
+            <h2 className="mt-10 text-3xl font-black leading-tight">
+              Bon retour sur<br />MedigestPro
+            </h2>
+            <p className="mt-3 text-blue-100 text-sm leading-relaxed">
+              Retrouvez votre pharmacie là où vous l'avez laissée : ventes, stock, finances, tout est prêt.
+            </p>
+            <ul className="mt-8 space-y-4 text-sm">
+              <li className="flex items-center gap-3"><span className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><TrendingUp size={18} /></span>Suivez vos ventes et bénéfices en direct</li>
+              <li className="flex items-center gap-3"><span className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><Package size={18} /></span>Alertes de stock et de péremption</li>
+              <li className="flex items-center gap-3"><span className="h-9 w-9 rounded-xl bg-white/15 flex items-center justify-center"><WifiOff size={18} /></span>Continuez à vendre même sans internet</li>
+            </ul>
+          </div>
+          <Link to="/tarifs" className="relative mt-10 inline-flex items-center gap-2 text-sm font-semibold text-white/90 hover:text-white">
+            Découvrir nos tarifs <ArrowRight size={16} />
+          </Link>
+        </aside>
+
+      <div className="lg:col-span-3 w-full">
+        <div className="p-8 sm:p-10 max-w-lg mx-auto">
           {/* Logo et titre */}
           <div className="flex flex-col items-center mb-8">
             <div className={`h-16 w-16 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg ${
@@ -315,6 +348,36 @@ export default function Login() {
                 : 'Entrez le code et votre nouveau mot de passe'}
             </p>
           </div>
+
+          {/* Guide de connexion */}
+          {mode === 'login' && (
+            <div className="mb-7 rounded-2xl border border-blue-100 bg-linear-to-br from-blue-50 to-white p-4">
+              <p className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                <Sparkles size={14} /> Guide de connexion
+              </p>
+              <ol className="space-y-3">
+                <li className="flex gap-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">1</span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-800">Avez-vous déjà un compte MedigestPro ?</p>
+                    <p className="text-xs text-slate-500">Oui : saisissez votre email et votre mot de passe ci-dessous.</p>
+                  </div>
+                </li>
+                <li className="flex gap-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white">2</span>
+                  <div>
+                    <p className="text-sm font-bold text-slate-800">Vous n'avez pas encore de compte ?</p>
+                    <p className="text-xs text-slate-500">
+                      <Link to="/register" className="font-bold text-emerald-600 underline decoration-2 underline-offset-2 hover:text-emerald-700">
+                        Cliquez ici
+                      </Link>{' '}
+                      pour le créer en quelques minutes.
+                    </p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          )}
 
           {/* Messages */}
           {error && (
@@ -482,19 +545,39 @@ export default function Login() {
             </form>
           )}
 
-          {/* Lien inscription */}
+          {/* Invitation à créer un compte */}
           {mode === 'login' && (
-            <div className="mt-8 pt-8 border-t border-slate-100">
+            <div className="mt-8">
+              <div className="relative flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <span className="h-px flex-1 bg-slate-200" />
+                Pas encore de compte ?
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+
               <Link
                 to="/register"
-                className="w-full py-3 bg-white border-2 border-slate-200 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 flex items-center justify-center gap-2"
+                className="group relative mt-5 block overflow-hidden rounded-2xl bg-linear-to-br from-emerald-500 to-teal-600 p-5 text-white shadow-lg shadow-emerald-200 transition-all hover:-translate-y-0.5 hover:shadow-xl hover:shadow-emerald-200"
               >
-                <UserPlus size={18} />
-                <span>Créer un compte</span>
+                <span className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-white/15" aria-hidden />
+                <span className="absolute -bottom-8 right-10 h-20 w-20 rounded-full bg-white/10" aria-hidden />
+                <div className="relative flex items-center gap-4">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/20">
+                    <UserPlus size={24} />
+                  </span>
+                  <div className="flex-1">
+                    <p className="text-base font-extrabold leading-tight">Rejoignez MedigestPro</p>
+                    <p className="mt-0.5 text-xs text-emerald-50">Créez votre compte en quelques minutes.</p>
+                  </div>
+                  <ArrowRight size={22} className="transition-transform group-hover:translate-x-1" />
+                </div>
+                <p className="relative mt-4 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-bold text-emerald-700">
+                  <CheckCircle2 size={16} /> Cliquez ici pour créer un compte
+                </p>
               </Link>
             </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   );
