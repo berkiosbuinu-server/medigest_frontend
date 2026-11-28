@@ -22,6 +22,7 @@ import { ExpiryWarningBanner } from '@/components/ExpiryWarningBanner';
 
 // Layouts
 import Sidebar from '@/layouts/Sidebar';
+import NewsTicker from '@/components/NewsTicker';
 
 // Vues du Dashboard
 import Dashboard from '@/modules/stats/views/Dashboard';
@@ -142,6 +143,7 @@ const AdminLayout = () => {
     <div className="flex h-screen overflow-hidden">
       {!hideSidebar && <Sidebar />}
       <div className="flex-1 flex flex-col overflow-hidden">
+        <NewsTicker />
         <div className="flex-1 overflow-y-auto p-6">
           <ExpiryWarningBanner />
           <div className="space-y-6">

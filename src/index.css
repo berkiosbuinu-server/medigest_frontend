@@ -22,3 +22,17 @@ button {
   border: none;
   cursor: pointer;
 }
+/* Bande d'information défilante */
+@keyframes news-ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.news-ticker-track {
+  animation: news-ticker-scroll 40s linear infinite;
+}
+.news-ticker:hover .news-ticker-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .news-ticker-track { animation-duration: 120s; }
+}

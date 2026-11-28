@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Menu, X, Pill, Globe } from 'lucide-react';
+import NewsTicker from '@/components/NewsTicker';
 import { LANGS, TXT, tr, useLang } from './i18n';
 
 /** Navigation + pied de page communs aux pages publiques (accueil, services, tarifs). */
@@ -40,7 +41,8 @@ export default function PublicShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-white text-slate-800 flex flex-col">
-      <header className="sticky top-0 z-40 bg-white/85 backdrop-blur border-b border-slate-100">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-100">
+        <NewsTicker />
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <span className="h-9 w-9 rounded-xl bg-linear-to-br from-blue-500 to-blue-700 flex items-center justify-center text-white shadow-md shadow-blue-200">

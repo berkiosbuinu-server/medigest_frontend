@@ -211,20 +211,6 @@ export const TXT = {
         ],
       },
       {
-        k: 'lang',
-        title: t('Services en 3 langues', 'Services in 3 languages', 'Servicios en 3 idiomas'),
-        desc: t(
-          'Support, documentation et interfaces disponibles en anglais, français et espagnol.',
-          'Support, documentation and interfaces available in English, French and Spanish.',
-          'Soporte, documentación e interfaces disponibles en inglés, francés y español.',
-        ),
-        points: [
-          t('Anglais', 'English', 'Inglés'),
-          t('Français', 'French', 'Francés'),
-          t('Espagnol', 'Spanish', 'Español'),
-        ],
-      },
-      {
         k: 'host',
         title: t('Hébergement de sites web', 'Website hosting', 'Alojamiento web'),
         desc: t(
@@ -236,6 +222,71 @@ export const TXT = {
           t('Domaine + SSL inclus', 'Domain + SSL included', 'Dominio + SSL incluidos'),
           t('Sauvegardes quotidiennes', 'Daily backups', 'Copias diarias'),
           t('Supervision 24/7', '24/7 monitoring', 'Supervisión 24/7'),
+        ],
+      },
+    ],
+    trainingTitle: t('Nos formations', 'Our training', 'Nuestras formaciones'),
+    trainingSub: t(
+      'Des formations pratiques pour les particuliers, les professionnels et les entreprises.',
+      'Hands-on training for individuals, professionals and companies.',
+      'Formaciones prácticas para particulares, profesionales y empresas.',
+    ),
+    solutionsTitle: t('Solutions & hébergement', 'Solutions & hosting', 'Soluciones y alojamiento'),
+    training: [
+      {
+        k: 'it',
+        title: t('Formation informatique', 'IT training', 'Formación informática'),
+        desc: t(
+          'Du premier code aux outils professionnels : apprenez les compétences numériques les plus demandées.',
+          'From your first line of code to professional tools: learn the most in-demand digital skills.',
+          'Del primer código a las herramientas profesionales: aprenda las competencias digitales más demandadas.',
+        ),
+        points: [
+          t('Intelligence artificielle', 'Artificial intelligence', 'Inteligencia artificial'),
+          t('Programmation informatique', 'Computer programming', 'Programación informática'),
+          t('Développement de sites web', 'Website development', 'Desarrollo de sitios web'),
+          t('Création de jeux vidéo', 'Video game creation', 'Creación de videojuegos'),
+          t('Excel pour les entreprises', 'Excel for business', 'Excel para empresas'),
+          t('Bases de données', 'Databases', 'Bases de datos'),
+        ],
+      },
+      {
+        k: 'lang',
+        title: t('Formation de langues', 'Language training', 'Formación de idiomas'),
+        desc: t(
+          'Apprenez à parler, lire et écrire avec des formateurs : français, anglais, espagnol, ainsi que l’alphabétisation.',
+          'Learn to speak, read and write with trainers: French, English, Spanish, plus literacy.',
+          'Aprenda a hablar, leer y escribir con formadores: francés, inglés, español y alfabetización.',
+        ),
+        points: [
+          t('Français', 'French', 'Francés'),
+          t('Anglais', 'English', 'Inglés'),
+          t('Espagnol', 'Spanish', 'Español'),
+          t('Alphabétisation', 'Literacy', 'Alfabetización'),
+        ],
+      },
+      {
+        k: 'kids',
+        title: t('Encadrement des enfants à domicile', 'In-home child tutoring', 'Acompañamiento de niños a domicilio'),
+        desc: t(
+          'Un accompagnement personnalisé pour vos enfants, directement chez vous.',
+          'Personalized support for your children, right at home.',
+          'Un acompañamiento personalizado para sus hijos, directamente en su domicilio.',
+        ),
+        points: [],
+      },
+      {
+        k: 'entre',
+        title: t('Entrepreneuriat', 'Entrepreneurship', 'Emprendimiento'),
+        desc: t(
+          'Les clés pour lancer, piloter et sécuriser votre activité.',
+          'The keys to launching, running and protecting your business.',
+          'Las claves para lanzar, dirigir y proteger su actividad.',
+        ),
+        points: [
+          t('Création et gestion des entreprises', 'Starting and managing a business', 'Creación y gestión de empresas'),
+          t('Élaboration et gestion de projets', 'Project design and management', 'Elaboración y gestión de proyectos'),
+          t('Gestion des risques', 'Risk management', 'Gestión de riesgos'),
         ],
       },
     ],
@@ -334,6 +385,16 @@ export const TXT = {
           'En cualquier momento, desde su área de suscripción.',
         ),
       },
+    ],
+  },
+  news: {
+    label: t('Actualité', 'News', 'Noticias'),
+    items: [
+      t(
+        'Bientôt, l’application pour le centre médical sera disponible',
+        'Coming soon: the medical center application will be available',
+        'Próximamente: la aplicación para el centro médico estará disponible',
+      ),
     ],
   },
   footer: {

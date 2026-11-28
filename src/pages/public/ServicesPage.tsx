@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Code2, Workflow, BrainCircuit, Languages, Server, Check, type LucideIcon } from 'lucide-react';
+import { Code2, Workflow, BrainCircuit, Languages, Server, Check, Laptop, Baby, Rocket, type LucideIcon } from 'lucide-react';
 import PublicShell from './PublicShell';
 import { TXT, tr, useLang } from './i18n';
 
@@ -7,8 +7,11 @@ const ICONS: Record<string, LucideIcon> = {
   dev: Code2,
   auto: Workflow,
   ai: BrainCircuit,
-  lang: Languages,
   host: Server,
+  it: Laptop,
+  lang: Languages,
+  kids: Baby,
+  entre: Rocket,
 };
 
 export default function ServicesPage() {
@@ -24,36 +27,28 @@ export default function ServicesPage() {
         </div>
       </section>
 
+      {/* Solutions & hébergement */}
+      <section className="pb-16 bg-white">
+        <div className="max-w-6xl mx-auto px-4">
+          <h2 className="mb-6 text-2xl font-black tracking-tight text-slate-900">{tr(s.solutionsTitle, lang)}</h2>
+          <div className="grid gap-6 md:grid-cols-2">
+            {s.items.map((it) => (
+              <ServiceCard key={it.k} k={it.k} title={tr(it.title, lang)} desc={tr(it.desc, lang)} points={it.points.map((p) => tr(p, lang))} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Formations */}
       <section className="pb-20 bg-white">
-        <div className="max-w-6xl mx-auto px-4 grid gap-6 md:grid-cols-2">
-          {s.items.map((it, idx) => {
-            const Icon = ICONS[it.k];
-            const wide = idx === s.items.length - 1 && s.items.length % 2 === 1;
-            return (
-              <article
-                key={it.k}
-                className={`rounded-3xl border border-slate-100 bg-white p-8 shadow-sm hover:shadow-xl hover:shadow-blue-50 hover:border-blue-100 transition-all ${
-                  wide ? 'md:col-span-2' : ''
-                }`}
-              >
-                <div className="h-14 w-14 rounded-2xl bg-linear-to-br from-blue-500 to-blue-700 text-white flex items-center justify-center shadow-lg shadow-blue-100">
-                  <Icon size={26} />
-                </div>
-                <h2 className="mt-6 text-xl font-bold text-slate-900">{tr(it.title, lang)}</h2>
-                <p className="mt-2 text-slate-600 leading-relaxed">{tr(it.desc, lang)}</p>
-                <ul className={`mt-5 gap-x-6 gap-y-2 ${wide ? 'grid sm:grid-cols-3' : 'space-y-2'}`}>
-                  {it.points.map((p, i) => (
-                    <li key={i} className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                      <span className="h-5 w-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-                        <Check size={12} strokeWidth={3} />
-                      </span>
-                      {tr(p, lang)}
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            );
-          })}
+        <div className="max-w-6xl mx-auto px-4">
+          <h2 className="text-2xl font-black tracking-tight text-slate-900">{tr(s.trainingTitle, lang)}</h2>
+          <p className="mt-2 mb-6 text-slate-600">{tr(s.trainingSub, lang)}</p>
+          <div className="grid gap-6 md:grid-cols-2">
+            {s.training.map((it) => (
+              <ServiceCard key={it.k} k={it.k} title={tr(it.title, lang)} desc={tr(it.desc, lang)} points={it.points.map((p) => tr(p, lang))} />
+            ))}
+          </div>
         </div>
       </section>
 
@@ -72,5 +67,30 @@ export default function ServicesPage() {
         </div>
       </section>
     </PublicShell>
+  );
+}
+
+function ServiceCard({ k, title, desc, points }: { k: string; title: string; desc: string; points: string[] }) {
+  const Icon = ICONS[k];
+  return (
+    <article className="rounded-3xl border border-slate-100 bg-white p-8 shadow-sm hover:shadow-xl hover:shadow-blue-50 hover:border-blue-100 transition-all">
+      <div className="h-14 w-14 rounded-2xl bg-linear-to-br from-blue-500 to-blue-700 text-white flex items-center justify-center shadow-lg shadow-blue-100">
+        <Icon size={26} />
+      </div>
+      <h3 className="mt-6 text-xl font-bold text-slate-900">{title}</h3>
+      <p className="mt-2 text-slate-600 leading-relaxed">{desc}</p>
+      {points.length > 0 && (
+        <ul className="mt-5 space-y-2">
+          {points.map((p, i) => (
+            <li key={i} className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <span className="h-5 w-5 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                <Check size={12} strokeWidth={3} />
+              </span>
+              {p}
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
   );
 }
