@@ -76,12 +76,6 @@ function toNumber(value: any, defaultValue: number = 0): number {
   return isNaN(num) ? defaultValue : num;
 }
 
-// Fonction pour formater un prix
-function formatPriceValue(price: any): string {
-  const num = toNumber(price);
-  return num.toFixed(2);
-}
-
 export default function Facture() {
   const { toast } = useToast();
   const {
