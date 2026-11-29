@@ -10,6 +10,7 @@ import {
   UserPlus,
   ArrowLeft,
   Send,
+  KeyRound,
   Eye,
   EyeOff,
   Sparkles,

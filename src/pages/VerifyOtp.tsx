@@ -68,7 +68,7 @@ export default function VerifyOtp() {
   const getRedirectPath = useCallback((role?: string) => {
     const normalizedRole = (role || "").toLowerCase().trim();
     return normalizedRole === "super_admin" || normalizedRole === "superadmin"
-      ? "/super-admin"
+      ? "/login"
       : "/dashboard";
   }, []);
 

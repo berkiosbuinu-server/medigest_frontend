@@ -119,8 +119,12 @@ const AdminLayout = () => {
     );
   }
   
-  // CORRECTION: Autoriser admin, super_admin et tous les rôles backoffice
-  // Seuls les vendeurs (seller) sont exclus car ils ont leur propre layout
+  // Le SuperAdmin utilise exclusivement l'application medigest_superadmin.
+  if (user?.role === 'super_admin' || user?.role === 'superadmin') {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Les rôles backoffice du client sont autorisés ; les vendeurs ont leur layout dédié.
   const isAuthorized = user && user.role !== 'seller' && user.role !== 'vendeur';
   
   const isBranchlessAdmin = user?.role === 'admin' && !user.branch_id;
@@ -270,7 +274,7 @@ export default function AppRoutes() {
         <Route path="stock-report" element={<StockReport />} />
       </Route>
       
-      {/* ROUTES ADMIN (toutes ces routes sont accessibles à admin, super_admin et autres rôles backoffice) */}
+      {/* ROUTES ADMIN : réservées aux comptes de gestion de pharmacie */}
       <Route path="/bienvenue" element={<AdminLayout />}>
         <Route index element={<BranchWelcomePage />} />
       </Route>
@@ -376,10 +380,6 @@ export default function AppRoutes() {
         <Route index element={<ConfigViewWrapper />} />
       </Route>
       
-      <Route path="/generate-code" element={<AdminLayout />}>
-        <Route index element={<AdminGenerateCodePage />} />
-      </Route>
-
       <Route path="/alerts/:pharmacyId" element={<AdminLayout />}>
         <Route index element={<Alerts />} />
       </Route>

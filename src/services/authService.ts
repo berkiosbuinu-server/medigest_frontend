@@ -64,13 +64,6 @@ export interface CreateSubscriptionPaymentData {
   reference?: string;
 }
 
-export interface SuperAdminSetupData {
-  email: string;
-  password: string;
-  nom_complet: string;
-  setup_key: string;
-}
-
 // Types de réponse
 export interface TokenPairResponse {
   access_token: string;
@@ -468,28 +461,6 @@ export const authService = {
     };
   }> => {
     const response = await api.post('/auth/subscription/payment', data);
-    return response.data;
-  },
-
-  /**
-   * Vérifie la clé d'accès super administrateur
-   */
-  verifySuperAdminKey: async (key: string): Promise<{ valid: boolean; access_type?: string; message?: string }> => {
-    const response = await api.post('/auth/super-admin/verify-key', { key });
-    return response.data;
-  },
-
-  /**
-   * Crée le premier super administrateur (nécessite une clé d'installation)
-   */
-  setupSuperAdmin: async (data: SuperAdminSetupData): Promise<{
-    message: string;
-    credentials?: { email: string; password: string };
-  }> => {
-    const response = await api.post('/auth/super-admin/setup', {
-      ...data,
-      email: data.email.toLowerCase(),
-    });
     return response.data;
   },
 
