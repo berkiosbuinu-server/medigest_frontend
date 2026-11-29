@@ -1,4 +1,4 @@
-// pages/UserManagement/UserPageControl.tsx
+// pages/users/UserPageControl.tsx
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
@@ -26,6 +26,7 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  FormHelperText,
   Alert,
   Snackbar,
   CircularProgress,
@@ -33,6 +34,10 @@ import {
   Switch,
   FormControlLabel,
   Tooltip,
+  Tabs,
+  Tab,
+  ToggleButton,
+  ToggleButtonGroup,
 } from '@mui/material';
 import {
   Search as SearchIcon,
@@ -45,10 +50,13 @@ import {
   VpnKey as KeyIcon,
   Phone as PhoneIcon,
   Close as CloseIcon,
+  Visibility as VisibilityIcon,
+  VisibilityOff as VisibilityOffIcon,
+  ContentCopy as CopyIcon,
+  Store as StoreIcon,
 } from '@mui/icons-material';
 import api from '@/api/client';
 import { format } from '@/utils/date';
-
 
 // ============================================================
 // TYPES
@@ -58,37 +66,108 @@ interface User {
   id: string;
   email: string;
   nom_complet: string;
-  username?: string;
-  phone?: string;
+  telephone?: string;
   role: string;
   actif: boolean;
-  is_active?: boolean;
   created_at: string;
   last_login?: string;
   tenant_id: string;
+  branch_id?: string | null;
+  active_branch_id?: string | null;
 }
 
-interface UserHistory {
+interface Branch {
+  id: string;
+  name: string;
+  code?: string;
+  city?: string;
+  is_main_branch?: boolean;
+}
+
+interface UserAction {
   id: string;
   action_type: string;
   module: string;
-  entity_name: string;
   action_description: string;
   created_at: string;
   status: string;
-  ip_address?: string;
 }
 
-// Rôles disponibles
+interface UserSessionItem {
+  id: string;
+  login_time: string | null;
+  logout_time: string | null;
+  last_activity: string | null;
+  duration_minutes: number | null;
+  ip_address?: string | null;
+  platform?: string | null;
+  device_type?: string | null;
+  browser?: string | null;
+  os?: string | null;
+  is_active: boolean;
+  is_online: boolean;
+  branch_name?: string | null;
+}
+
+interface UserFormData {
+  nom_complet: string;
+  email: string;
+  telephone: string;
+  role: string;
+  actif: boolean;
+  branch_id: string;
+  password: string;
+  confirm_password: string;
+}
+
+type DialogType = 'create' | 'edit' | 'delete' | 'history' | 'password' | null;
+
+const EMPTY_FORM: UserFormData = {
+  nom_complet: '',
+  email: '',
+  telephone: '',
+  role: 'vendeur',
+  actif: true,
+  branch_id: '',
+  password: '',
+  confirm_password: '',
+};
+
+// Rôles acceptés par l'API
 const AVAILABLE_ROLES = [
   { value: 'admin', label: 'Administrateur', color: '#f44336' },
-  { value: 'gerant', label: 'Gérant', color: '#ff9800' },
+  { value: 'gestionnaire', label: 'Gestionnaire', color: '#ff9800' },
   { value: 'pharmacien', label: 'Pharmacien', color: '#2196f3' },
   { value: 'caissier', label: 'Caissier', color: '#4caf50' },
   { value: 'vendeur', label: 'Vendeur', color: '#9c27b0' },
-  { value: 'superviseur', label: 'Superviseur', color: '#00bcd4' },
-  { value: 'technicien', label: 'Technicien', color: '#795548' },
+  { value: 'comptable', label: 'Comptable', color: '#00bcd4' },
+  { value: 'stockiste', label: 'Stockiste', color: '#795548' },
+  { value: 'preparateur', label: 'Préparateur', color: '#607d8b' },
+  { value: 'membre', label: 'Membre', color: '#9e9e9e' },
 ];
+// "admin" ne peut pas être attribué depuis cette page
+const ASSIGNABLE_ROLES = AVAILABLE_ROLES.filter((r) => r.value !== 'admin');
+
+const getErrorMessage = (error: any, fallback: string): string => {
+  const detail = error?.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((d: any) => d?.msg || JSON.stringify(d)).join(' ; ');
+  }
+  if (detail && typeof detail === 'object') return detail.message || fallback;
+  return error?.response?.data?.message || fallback;
+};
+
+const formatDateTime = (value?: string | null, pattern = 'DD/MM/YYYY HH:mm'): string =>
+  value ? format(value, pattern) : '—';
+
+const formatDuration = (minutes?: number | null): string => {
+  if (minutes === null || minutes === undefined) return '—';
+  if (minutes < 1) return '< 1 min';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h} h ${m.toString().padStart(2, '0')} min` : `${m} min`;
+};
 
 // ============================================================
 // COMPOSANT PRINCIPAL
@@ -97,50 +176,60 @@ const AVAILABLE_ROLES = [
 const UserPageControl: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<User[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [totalUsers, setTotalUsers] = useState(0);
-  const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' as 'success' | 'error' });
-  const [dialogOpen, setDialogOpen] = useState<'create' | 'edit' | 'delete' | 'history' | 'password' | null>(null);
-  const [formData, setFormData] = useState<Partial<User>>({
-    email: '',
-    nom_complet: '',
-    username: '',
-    phone: '',
-    role: 'vendeur',
-    actif: true,
+  const [filterRole, setFilterRole] = useState('');
+  const [filterStatus, setFilterStatus] = useState('');
+  const [snackbar, setSnackbar] = useState({
+    open: false,
+    message: '',
+    severity: 'success' as 'success' | 'error' | 'info',
   });
-  const [userHistory, setUserHistory] = useState<UserHistory[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyPage, setHistoryPage] = useState(0);
-  const [historyTotal, setHistoryTotal] = useState(0);
-  const [filterRole, setFilterRole] = useState<string>('');
-  const [filterStatus, setFilterStatus] = useState<string>('');
-  // CORRECTION: Ajouter old_password dans le state
+  const [dialogOpen, setDialogOpen] = useState<DialogType>(null);
+  const [formData, setFormData] = useState<UserFormData>(EMPTY_FORM);
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Mot de passe
+  const [passwordMode, setPasswordMode] = useState<'set' | 'generate'>('set');
   const [passwordData, setPasswordData] = useState({
     old_password: '',
     new_password: '',
     confirm_password: '',
   });
-  const [submitting, setSubmitting] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
+  // Historique
+  const [historyTab, setHistoryTab] = useState<'sessions' | 'actions'>('sessions');
+  const [sessions, setSessions] = useState<UserSessionItem[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsPage, setSessionsPage] = useState(0);
+  const [sessionsTotal, setSessionsTotal] = useState(0);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [actions, setActions] = useState<UserAction[]>([]);
+  const [actionsLoading, setActionsLoading] = useState(false);
+  const [actionsPage, setActionsPage] = useState(0);
+  const [actionsTotal, setActionsTotal] = useState(0);
+  const [actionsError, setActionsError] = useState<string | null>(null);
+
+  const showSnackbar = (message: string, severity: 'success' | 'error' | 'info' = 'success') => {
+    setSnackbar({ open: true, message, severity });
+  };
+
+  // ------------------------------------------------------------
+  // Chargement
+  // ------------------------------------------------------------
+
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      await loadUsers();
-    } catch (error) {
-      console.error('Erreur chargement données:', error);
-      showSnackbar('Erreur lors du chargement des données', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, rowsPerPage, searchTerm, filterRole, filterStatus]);
-
-  const loadUsers = async () => {
-    try {
-      const response = await api.get('/users', {
+      const response = await api.get('/users/', {
         params: {
           page: page + 1,
           limit: rowsPerPage,
@@ -149,244 +238,145 @@ const UserPageControl: React.FC = () => {
           actif: filterStatus ? filterStatus === 'active' : undefined,
         },
       });
-      
-      console.log('API Response:', response.data);
-      
-      if (Array.isArray(response.data)) {
-        setUsers(response.data);
-        setTotalUsers(response.data.length);
-      }
-      else if (response.data && Array.isArray(response.data.items)) {
-        setUsers(response.data.items);
-        setTotalUsers(response.data.total || response.data.items.length);
-      }
-      else if (response.data && Array.isArray(response.data.data)) {
-        setUsers(response.data.data);
-        setTotalUsers(response.data.total || response.data.data.length);
-      }
-      else if (response.data && Array.isArray(response.data.users)) {
-        setUsers(response.data.users);
-        setTotalUsers(response.data.total || response.data.users.length);
-      }
-      else if (response.data && typeof response.data === 'object') {
-        const possibleArrays = ['items', 'data', 'users', 'results', 'records'];
-        let foundArray = null;
-        for (const key of possibleArrays) {
-          if (Array.isArray(response.data[key])) {
-            foundArray = response.data[key];
-            setTotalUsers(response.data.total || response.data.count || foundArray.length);
-            break;
-          }
-        }
-        setUsers(foundArray || []);
-      }
-      else {
-        console.warn('Format de réponse non reconnu:', response.data);
-        setUsers([]);
-        setTotalUsers(0);
-      }
+      const data = response.data;
+      const list: User[] = Array.isArray(data) ? data : data?.users || data?.items || data?.data || [];
+      setUsers(list);
+      setTotalUsers(Array.isArray(data) ? list.length : data?.total ?? list.length);
     } catch (error) {
       console.error('Erreur chargement utilisateurs:', error);
-      throw error;
-    }
-  };
-
-  const loadUserHistory = async (userId: string, pageNum: number = 0) => {
-    setHistoryLoading(true);
-    try {
-      const response = await api.get(`/user-history/users/${userId}`, {
-        params: {
-          page: pageNum + 1,
-          limit: 20,
-        },
-      });
-      setUserHistory(response.data.items || []);
-      setHistoryTotal(response.data.total_actions || 0);
-      setHistoryPage(pageNum);
-    } catch (error) {
-      console.error('Erreur chargement historique:', error);
+      showSnackbar(getErrorMessage(error, 'Erreur lors du chargement des utilisateurs'), 'error');
     } finally {
-      setHistoryLoading(false);
+      setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadData();
   }, [page, rowsPerPage, searchTerm, filterRole, filterStatus]);
 
-  const showSnackbar = (message: string, severity: 'success' | 'error') => {
-    setSnackbar({ open: true, message, severity });
-  };
-
-  const handleCreateUser = async () => {
-    if (!formData.email || !formData.nom_complet || !formData.role) {
-      showSnackbar('Veuillez remplir tous les champs obligatoires', 'error');
-      return;
-    }
-
-    setSubmitting(true);
+  const loadBranches = useCallback(async () => {
     try {
-      const response = await api.post('/auth/register', {
-        email: formData.email,
-        nom_complet: formData.nom_complet,
-        username: formData.username || formData.email?.split('@')[0],
-        phone: formData.phone,
-        role: formData.role,
-        password: 'Medigest2024!',
-        actif: formData.actif,
+      const { data } = await api.get('/branches/', {
+        params: { page: 1, limit: 100, is_active: true },
       });
-
-      if (response.data) {
-        showSnackbar('Utilisateur créé avec succès', 'success');
-        setDialogOpen(null);
-        resetForm();
-        loadUsers();
-      }
-    } catch (error: any) {
-      showSnackbar(error.response?.data?.detail || 'Erreur lors de la création', 'error');
-    } finally {
-      setSubmitting(false);
+      setBranches(Array.isArray(data) ? data : data?.items || []);
+    } catch (error) {
+      console.error('Erreur chargement branches:', error);
+      showSnackbar('Impossible de charger la liste des branches', 'error');
     }
-  };
+  }, []);
 
-  const handleUpdateUser = async () => {
-    if (!selectedUser) return;
-
-    setSubmitting(true);
+  const loadCurrentUser = useCallback(async () => {
     try {
-      const response = await api.put(`/users/${selectedUser.id}`, {
-        nom_complet: formData.nom_complet,
-        username: formData.username,
-        phone: formData.phone,
-        role: formData.role,
-        actif: formData.actif,
+      const { data } = await api.get('/users/me/profile');
+      const id = data?.id || data?.user?.id;
+      if (id) {
+        setCurrentUserId(String(id));
+        return;
+      }
+    } catch {
+      /* repli sur le localStorage */
+    }
+    try {
+      const stored = JSON.parse(localStorage.getItem('user') || '{}');
+      if (stored?.id) setCurrentUserId(String(stored.id));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBranches();
+    loadCurrentUser();
+  }, [loadBranches, loadCurrentUser]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  const loadSessions = async (userId: string, pageNum = 0) => {
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      const { data } = await api.get(`/users/${userId}/sessions`, {
+        params: { page: pageNum + 1, limit: 10 },
       });
-
-      if (response.data) {
-        showSnackbar('Utilisateur modifié avec succès', 'success');
-        setDialogOpen(null);
-        resetForm();
-        loadUsers();
-      }
-    } catch (error: any) {
-      showSnackbar(error.response?.data?.detail || 'Erreur lors de la modification', 'error');
+      setSessions(data?.items || []);
+      setSessionsTotal(data?.total || 0);
+      setSessionsPage(pageNum);
+    } catch (error) {
+      setSessions([]);
+      setSessionsError(getErrorMessage(error, "Impossible de charger l'historique des sessions"));
     } finally {
-      setSubmitting(false);
+      setSessionsLoading(false);
     }
   };
 
-  const handleDeleteUser = async () => {
-    if (!selectedUser) return;
-
-    setSubmitting(true);
+  const loadActions = async (userId: string, pageNum = 0) => {
+    setActionsLoading(true);
+    setActionsError(null);
     try {
-      await api.delete(`/users/${selectedUser.id}`);
-      showSnackbar('Utilisateur supprimé avec succès', 'success');
-      setDialogOpen(null);
-      loadUsers();
-    } catch (error: any) {
-      showSnackbar(error.response?.data?.detail || 'Erreur lors de la suppression', 'error');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // CORRECTION: Fonction handleChangePassword complète
-  const handleChangePassword = async () => {
-    if (!selectedUser) return;
-    
-    // Récupérer l'utilisateur connecté depuis le localStorage
-    let currentUser = null;
-    try {
-      const userStr = localStorage.getItem('user');
-      if (userStr) {
-        currentUser = JSON.parse(userStr);
-      }
-    } catch (e) {
-      console.error('Erreur lecture user:', e);
-    }
-    
-    const isOwnPassword = currentUser && selectedUser.id === currentUser.id;
-    
-    // Validation
-    if (!passwordData.new_password || passwordData.new_password.length < 8) {
-      showSnackbar('Le mot de passe doit contenir au moins 8 caractères', 'error');
-      return;
-    }
-    
-    if (passwordData.new_password !== passwordData.confirm_password) {
-      showSnackbar('Les mots de passe ne correspondent pas', 'error');
-      return;
-    }
-    
-    // Si c'est son propre mot de passe, vérifier l'ancien mot de passe
-    if (isOwnPassword && !passwordData.old_password) {
-      showSnackbar('Veuillez saisir votre mot de passe actuel', 'error');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      if (isOwnPassword) {
-        // Endpoint pour son propre compte
-        await api.post('/users/me/change-password', {
-          old_password: passwordData.old_password,
-          new_password: passwordData.new_password,
-        });
-        showSnackbar('Votre mot de passe a été modifié avec succès', 'success');
-      } else {
-        // Endpoint admin pour les autres utilisateurs
-        await api.post(`/users/${selectedUser.id}/change-password`, {
-          new_password: passwordData.new_password,
-        });
-        showSnackbar(`Mot de passe modifié pour ${selectedUser.nom_complet}`, 'success');
-      }
-      
-      setDialogOpen(null);
-      setPasswordData({ 
-        old_password: '', 
-        new_password: '', 
-        confirm_password: '' 
+      const { data } = await api.get(`/user-history/users/${userId}`, {
+        params: { page: pageNum + 1, limit: 20 },
       });
-      
-    } catch (error: any) {
-      console.error('Erreur changement mot de passe:', error);
-      
-      let errorMessage = 'Erreur lors du changement de mot de passe';
-      if (error.response?.data?.detail) {
-        errorMessage = error.response.data.detail;
-      } else if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      }
-      
-      showSnackbar(errorMessage, 'error');
+      setActions(data?.items || []);
+      setActionsTotal(data?.total_actions || 0);
+      setActionsPage(pageNum);
+    } catch (error) {
+      setActions([]);
+      setActionsError(getErrorMessage(error, "Impossible de charger l'historique des actions"));
     } finally {
-      setSubmitting(false);
+      setActionsLoading(false);
     }
   };
+
+  // ------------------------------------------------------------
+  // Helpers
+  // ------------------------------------------------------------
+
+  const getRoleColor = (role: string) => AVAILABLE_ROLES.find((r) => r.value === role)?.color || '#999';
+  const getRoleLabel = (role: string) => AVAILABLE_ROLES.find((r) => r.value === role)?.label || role;
+  const getUserBranchId = (u: User) => u.branch_id || u.active_branch_id || '';
+  const getBranchName = (id?: string | null) => branches.find((b) => b.id === id)?.name;
+  const isAdminUser = (u: User | null) => !!u && ['admin', 'super_admin', 'superadmin'].includes(u.role);
+  const isSelf = (u: User | null) => !!u && !!currentUserId && u.id === currentUserId;
 
   const resetForm = () => {
-    setFormData({
-      email: '',
-      nom_complet: '',
-      username: '',
-      phone: '',
-      role: 'vendeur',
-      actif: true,
-    });
+    setFormData(EMPTY_FORM);
+    setShowPassword(false);
+    setFormError(null);
     setSelectedUser(null);
-    setUserHistory([]);
+  };
+
+  const resetPasswordState = () => {
     setPasswordData({ old_password: '', new_password: '', confirm_password: '' });
+    setTemporaryPassword(null);
+    setPasswordMode('set');
+  };
+
+  const closeDialog = () => {
+    setDialogOpen(null);
+    setFormError(null);
+  };
+
+  // ------------------------------------------------------------
+  // Ouverture des dialogues
+  // ------------------------------------------------------------
+
+  const openCreateDialog = () => {
+    resetForm();
+    const main = branches.find((b) => b.is_main_branch) || (branches.length === 1 ? branches[0] : undefined);
+    setFormData({ ...EMPTY_FORM, branch_id: main?.id || '' });
+    setDialogOpen('create');
   };
 
   const openEditDialog = (user: User) => {
     setSelectedUser(user);
+    setFormError(null);
     setFormData({
+      ...EMPTY_FORM,
       nom_complet: user.nom_complet,
-      username: user.username || '',
-      phone: user.phone || '',
+      email: user.email,
+      telephone: user.telephone || '',
       role: user.role,
-      actif: user.actif !== undefined ? user.actif : user.is_active !== undefined ? user.is_active : true,
+      actif: user.actif,
+      branch_id: getUserBranchId(user),
     });
     setDialogOpen('edit');
   };
@@ -396,38 +386,201 @@ const UserPageControl: React.FC = () => {
     setDialogOpen('delete');
   };
 
-  const openHistoryDialog = async (user: User) => {
-    setSelectedUser(user);
-    setDialogOpen('history');
-    await loadUserHistory(user.id);
-  };
-
   const openPasswordDialog = (user: User) => {
     setSelectedUser(user);
+    resetPasswordState();
     setDialogOpen('password');
-    setPasswordData({ old_password: '', new_password: '', confirm_password: '' });
   };
 
-  // Fonction pour vérifier si l'utilisateur sélectionné est l'utilisateur connecté
-  const isCurrentUser = () => {
-    if (!selectedUser) return false;
+  const openHistoryDialog = (user: User) => {
+    setSelectedUser(user);
+    setHistoryTab('sessions');
+    setSessions([]);
+    setActions([]);
+    setSessionsTotal(0);
+    setActionsTotal(0);
+    setDialogOpen('history');
+    loadSessions(user.id, 0);
+    loadActions(user.id, 0);
+  };
+
+  // ------------------------------------------------------------
+  // Actions
+  // ------------------------------------------------------------
+
+  const validateCreate = (): string | null => {
+    if (!formData.nom_complet.trim() || formData.nom_complet.trim().length < 2) return 'Le nom complet est obligatoire (2 caractères minimum)';
+    if (!formData.email.trim()) return "L'email est obligatoire";
+    if (!formData.branch_id) return "Veuillez sélectionner la branche d'affectation";
+    if (!formData.password) return 'Le mot de passe est obligatoire';
+    if (formData.password.length < 8) return 'Le mot de passe doit contenir au moins 8 caractères';
+    if (formData.password !== formData.confirm_password) return 'Les mots de passe ne correspondent pas';
+    return null;
+  };
+
+  const handleCreateUser = async () => {
+    const error = validateCreate();
+    if (error) {
+      setFormError(error);
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
     try {
-      const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-      return selectedUser.id === currentUser.id;
-    } catch {
-      return false;
+      await api.post('/users/', {
+        full_name: formData.nom_complet.trim(),
+        email: formData.email.trim().toLowerCase(),
+        password: formData.password,
+        role: formData.role,
+        telephone: formData.telephone.trim() || undefined,
+        branch_id: formData.branch_id,
+        is_active: formData.actif,
+      });
+      showSnackbar('Utilisateur créé avec succès');
+      closeDialog();
+      resetForm();
+      loadUsers();
+    } catch (err) {
+      setFormError(getErrorMessage(err, 'Erreur lors de la création'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const getRoleColor = (role: string) => {
-    const found = AVAILABLE_ROLES.find(r => r.value === role);
-    return found?.color || '#999';
+  const handleUpdateUser = async () => {
+    if (!selectedUser) return;
+    if (!formData.nom_complet.trim() || formData.nom_complet.trim().length < 2) {
+      setFormError('Le nom complet est obligatoire (2 caractères minimum)');
+      return;
+    }
+    if (!isAdminUser(selectedUser) && !formData.branch_id) {
+      setFormError("Veuillez sélectionner la branche d'affectation");
+      return;
+    }
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      const payload: Record<string, unknown> = {
+        nom_complet: formData.nom_complet.trim(),
+        email: formData.email.trim().toLowerCase(),
+        telephone: formData.telephone.trim() || undefined,
+        role: formData.role,
+        actif: formData.actif,
+      };
+      if (!isAdminUser(selectedUser) && formData.branch_id !== getUserBranchId(selectedUser)) {
+        payload.active_branch_id = formData.branch_id;
+      }
+      await api.put(`/users/${selectedUser.id}`, payload);
+      showSnackbar('Utilisateur modifié avec succès');
+      closeDialog();
+      resetForm();
+      loadUsers();
+    } catch (err) {
+      setFormError(getErrorMessage(err, 'Erreur lors de la modification'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const getRoleLabel = (role: string) => {
-    const found = AVAILABLE_ROLES.find(r => r.value === role);
-    return found?.label || role;
+  const handleDeleteUser = async () => {
+    if (!selectedUser) return;
+    setSubmitting(true);
+    try {
+      const { data } = await api.delete(`/users/${selectedUser.id}`);
+      if (data?.deactivated) {
+        showSnackbar(data.message || 'Compte désactivé (données liées)', 'info');
+      } else {
+        showSnackbar('Utilisateur supprimé avec succès');
+      }
+      closeDialog();
+      setSelectedUser(null);
+      if (users.length === 1 && page > 0) setPage(page - 1);
+      else loadUsers();
+    } catch (err) {
+      showSnackbar(getErrorMessage(err, 'Erreur lors de la suppression'), 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const handleChangePassword = async () => {
+    if (!selectedUser) return;
+    const own = isSelf(selectedUser);
+
+    if (passwordData.new_password.length < 8) {
+      showSnackbar('Le mot de passe doit contenir au moins 8 caractères', 'error');
+      return;
+    }
+    if (passwordData.new_password !== passwordData.confirm_password) {
+      showSnackbar('Les mots de passe ne correspondent pas', 'error');
+      return;
+    }
+    if (own && !passwordData.old_password) {
+      showSnackbar('Veuillez saisir votre mot de passe actuel', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (own) {
+        await api.post('/users/me/change-password', {
+          old_password: passwordData.old_password,
+          new_password: passwordData.new_password,
+        });
+        showSnackbar('Votre mot de passe a été modifié');
+      } else {
+        await api.post(`/users/${selectedUser.id}/change-password`, {
+          new_password: passwordData.new_password,
+        });
+        showSnackbar(`Mot de passe modifié pour ${selectedUser.nom_complet}`);
+      }
+      closeDialog();
+      resetPasswordState();
+    } catch (err) {
+      showSnackbar(getErrorMessage(err, 'Erreur lors du changement de mot de passe'), 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!selectedUser) return;
+    setSubmitting(true);
+    try {
+      const { data } = await api.post(`/users/${selectedUser.id}/reset-password`);
+      setTemporaryPassword(data?.temporary_password || null);
+      showSnackbar('Mot de passe réinitialisé');
+    } catch (err) {
+      showSnackbar(getErrorMessage(err, 'Erreur lors de la réinitialisation'), 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const copyTemporaryPassword = async () => {
+    if (!temporaryPassword) return;
+    try {
+      await navigator.clipboard.writeText(temporaryPassword);
+      showSnackbar('Mot de passe copié');
+    } catch {
+      showSnackbar('Copie impossible, copiez-le manuellement', 'error');
+    }
+  };
+
+  // ------------------------------------------------------------
+  // Rendu
+  // ------------------------------------------------------------
+
+  const passwordMismatch = formData.confirm_password !== '' && formData.password !== formData.confirm_password;
+  const selectedIsSelf = isSelf(selectedUser);
+
+  const passwordAdornment = (
+    <InputAdornment position="end">
+      <IconButton size="small" onClick={() => setShowPassword((v) => !v)} edge="end">
+        {showPassword ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
+      </IconButton>
+    </InputAdornment>
+  );
 
   return (
     <Box sx={{ p: 3, bgcolor: '#f5f5f5', minHeight: '100vh' }}>
@@ -442,22 +595,15 @@ const UserPageControl: React.FC = () => {
                   Gestion des Utilisateurs
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Gérez les utilisateurs, leurs rôles et accès
+                  Gérez les utilisateurs, leur branche d'affectation, leurs accès et leurs sessions
                 </Typography>
               </Box>
             </Box>
             <Box sx={{ display: 'flex', gap: 2 }}>
-              <Button variant="outlined" startIcon={<RefreshIcon />} onClick={loadData} disabled={loading}>
+              <Button variant="outlined" startIcon={<RefreshIcon />} onClick={loadUsers} disabled={loading}>
                 Actualiser
               </Button>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() => {
-                  resetForm();
-                  setDialogOpen('create');
-                }}
-              >
+              <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateDialog}>
                 Nouvel Utilisateur
               </Button>
             </Box>
@@ -469,12 +615,16 @@ const UserPageControl: React.FC = () => {
       <Card sx={{ mb: 3, borderRadius: 2 }}>
         <CardContent>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
-            <Box sx={{ flex: { xs: '1 1 100%', md: '1 1 300px' }, minWidth: '200px' }}>
+            <Box sx={{ flex: { xs: '1 1 100%', md: '1 1 300px' }, minWidth: 200 }}>
               <TextField
                 fullWidth
+                size="small"
                 placeholder="Rechercher par nom, email ou téléphone..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setPage(0);
+                }}
                 slotProps={{
                   input: {
                     startAdornment: (
@@ -484,40 +634,49 @@ const UserPageControl: React.FC = () => {
                     ),
                   },
                 }}
-                size="small"
               />
             </Box>
-            <Box sx={{ minWidth: '150px' }}>
-              <FormControl fullWidth size="small" sx={{ minWidth: 150 }}>
-                <InputLabel>Rôle</InputLabel>
-                <Select value={filterRole} onChange={(e) => setFilterRole(e.target.value)} label="Rôle">
-                  <MenuItem value="">Tous</MenuItem>
-                  {AVAILABLE_ROLES.map(role => (
-                    <MenuItem key={role.value} value={role.value}>{role.label}</MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Box>
-            <Box sx={{ minWidth: '150px' }}>
-              <FormControl fullWidth size="small" sx={{ minWidth: 150 }}>
-                <InputLabel>Statut</InputLabel>
-                <Select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} label="Statut">
-                  <MenuItem value="">Tous</MenuItem>
-                  <MenuItem value="active">Actif</MenuItem>
-                  <MenuItem value="inactive">Inactif</MenuItem>
-                </Select>
-              </FormControl>
-            </Box>
-            <Box>
-              <Typography variant="caption" color="text.secondary">
-                {totalUsers} utilisateur{totalUsers > 1 ? 's' : ''}
-              </Typography>
-            </Box>
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>Rôle</InputLabel>
+              <Select
+                value={filterRole}
+                label="Rôle"
+                onChange={(e) => {
+                  setFilterRole(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <MenuItem value="">Tous</MenuItem>
+                {AVAILABLE_ROLES.map((role) => (
+                  <MenuItem key={role.value} value={role.value}>
+                    {role.label}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 150 }}>
+              <InputLabel>Statut</InputLabel>
+              <Select
+                value={filterStatus}
+                label="Statut"
+                onChange={(e) => {
+                  setFilterStatus(e.target.value);
+                  setPage(0);
+                }}
+              >
+                <MenuItem value="">Tous</MenuItem>
+                <MenuItem value="active">Actif</MenuItem>
+                <MenuItem value="inactive">Inactif</MenuItem>
+              </Select>
+            </FormControl>
+            <Typography variant="caption" color="text.secondary">
+              {totalUsers} utilisateur{totalUsers > 1 ? 's' : ''}
+            </Typography>
           </Box>
         </CardContent>
       </Card>
 
-      {/* Tableau des utilisateurs */}
+      {/* Tableau */}
       <Card sx={{ borderRadius: 2 }}>
         <TableContainer>
           <Table>
@@ -526,6 +685,7 @@ const UserPageControl: React.FC = () => {
                 <TableCell>Utilisateur</TableCell>
                 <TableCell>Contact</TableCell>
                 <TableCell>Rôle</TableCell>
+                <TableCell>Branche</TableCell>
                 <TableCell>Statut</TableCell>
                 <TableCell>Dernière connexion</TableCell>
                 <TableCell>Actions</TableCell>
@@ -534,100 +694,111 @@ const UserPageControl: React.FC = () => {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 8 }}>
+                  <TableCell colSpan={7} align="center" sx={{ py: 8 }}>
                     <CircularProgress />
                   </TableCell>
                 </TableRow>
               ) : users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 8 }}>
+                  <TableCell colSpan={7} align="center" sx={{ py: 8 }}>
                     <Typography color="text.secondary">Aucun utilisateur trouvé</Typography>
                   </TableCell>
                 </TableRow>
               ) : (
-                users.map((user) => (
-                  <TableRow key={user.id} hover>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                        <Avatar sx={{ bgcolor: getRoleColor(user.role) }}>
-                          {user.nom_complet?.charAt(0).toUpperCase() || user.email?.charAt(0).toUpperCase()}
-                        </Avatar>
-                        <Box>
-                          <Typography variant="body1" sx={{ fontWeight: 'medium' }}>
-                            {user.nom_complet}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" component="div">
-                            {user.email}
-                          </Typography>
-                          {user.username && (
-                            <Typography variant="caption" color="text.secondary" component="div">
-                              @{user.username}
+                users.map((user) => {
+                  const branchName = getBranchName(getUserBranchId(user));
+                  return (
+                    <TableRow key={user.id} hover>
+                      <TableCell>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                          <Avatar sx={{ bgcolor: getRoleColor(user.role) }}>
+                            {(user.nom_complet || user.email || '?').charAt(0).toUpperCase()}
+                          </Avatar>
+                          <Box>
+                            <Typography variant="body1" sx={{ fontWeight: 'medium' }}>
+                              {user.nom_complet}
+                              {isSelf(user) && <Chip label="Vous" size="small" sx={{ ml: 1 }} />}
                             </Typography>
-                          )}
+                            <Typography variant="caption" color="text.secondary" component="div">
+                              {user.email}
+                            </Typography>
+                          </Box>
                         </Box>
-                      </Box>
-                    </TableCell>
-                    <TableCell>
-                      {user.phone && (
-                        <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                          <PhoneIcon sx={{ fontSize: 14 }} /> {user.phone}
-                        </Typography>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={getRoleLabel(user.role)}
-                        size="small"
-                        sx={{
-                          bgcolor: `${getRoleColor(user.role)}20`,
-                          color: getRoleColor(user.role),
-                          fontWeight: 'medium',
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={(user.actif !== undefined ? user.actif : user.is_active) ? 'Actif' : 'Inactif'}
-                        size="small"
-                        color={(user.actif !== undefined ? user.actif : user.is_active) ? 'success' : 'default'}
-                        variant="outlined"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      {user.last_login ? (
+                      </TableCell>
+                      <TableCell>
+                        {user.telephone && (
+                          <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <PhoneIcon sx={{ fontSize: 14 }} /> {user.telephone}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={getRoleLabel(user.role)}
+                          size="small"
+                          sx={{
+                            bgcolor: `${getRoleColor(user.role)}20`,
+                            color: getRoleColor(user.role),
+                            fontWeight: 'medium',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {branchName ? (
+                          <Chip icon={<StoreIcon />} label={branchName} size="small" variant="outlined" />
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">
+                            {isAdminUser(user) ? 'Toutes les branches' : 'Non affecté'}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={user.actif ? 'Actif' : 'Inactif'}
+                          size="small"
+                          color={user.actif ? 'success' : 'default'}
+                          variant="outlined"
+                        />
+                      </TableCell>
+                      <TableCell>
                         <Typography variant="caption" color="text.secondary">
-                          {format(new Date(user.last_login), 'dd MMM yyyy HH:mm')}
+                          {user.last_login ? formatDateTime(user.last_login) : 'Jamais'}
                         </Typography>
-                      ) : (
-                        <Typography variant="caption" color="text.secondary">Jamais</Typography>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', gap: 1 }}>
-                        <Tooltip title="Modifier">
-                          <IconButton size="small" onClick={() => openEditDialog(user)}>
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Mot de passe">
-                          <IconButton size="small" onClick={() => openPasswordDialog(user)}>
-                            <KeyIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Historique">
-                          <IconButton size="small" onClick={() => openHistoryDialog(user)}>
-                            <HistoryIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Supprimer">
-                          <IconButton size="small" onClick={() => openDeleteDialog(user)} color="error">
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      </Box>
-                    </TableCell>
-                  </TableRow>
-                ))
+                      </TableCell>
+                      <TableCell>
+                        <Box sx={{ display: 'flex', gap: 0.5 }}>
+                          <Tooltip title="Modifier">
+                            <IconButton size="small" onClick={() => openEditDialog(user)}>
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Mot de passe">
+                            <IconButton size="small" onClick={() => openPasswordDialog(user)}>
+                              <KeyIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Historique des sessions">
+                            <IconButton size="small" onClick={() => openHistoryDialog(user)}>
+                              <HistoryIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title={isSelf(user) ? 'Vous ne pouvez pas supprimer votre compte' : 'Supprimer'}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                color="error"
+                                disabled={isSelf(user)}
+                                onClick={() => openDeleteDialog(user)}
+                              >
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
             </TableBody>
           </Table>
@@ -647,225 +818,455 @@ const UserPageControl: React.FC = () => {
         />
       </Card>
 
-      {/* Dialog Création/Modification */}
-      <Dialog open={dialogOpen === 'create' || dialogOpen === 'edit'} onClose={() => setDialogOpen(null)} maxWidth="sm" fullWidth>
+      {/* Dialog Création / Modification */}
+      <Dialog open={dialogOpen === 'create' || dialogOpen === 'edit'} onClose={closeDialog} maxWidth="sm" fullWidth>
         <DialogTitle>
           {dialogOpen === 'create' ? 'Créer un utilisateur' : "Modifier l'utilisateur"}
-          <IconButton aria-label="close" onClick={() => setDialogOpen(null)} sx={{ position: 'absolute', right: 8, top: 8 }}>
+          <IconButton aria-label="close" onClick={closeDialog} sx={{ position: 'absolute', right: 8, top: 8 }}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-            {dialogOpen === 'create' && (
-              <TextField
-                fullWidth
-                label="Email *"
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                required
-              />
-            )}
+            {formError && <Alert severity="error">{formError}</Alert>}
+
             <TextField
               fullWidth
-              label="Nom complet *"
+              required
+              label="Nom complet"
               value={formData.nom_complet}
               onChange={(e) => setFormData({ ...formData, nom_complet: e.target.value })}
-              required
             />
             <TextField
               fullWidth
-              label="Nom d'utilisateur"
-              value={formData.username}
-              onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+              required
+              label="Email"
+              type="email"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
             />
             <TextField
               fullWidth
               label="Téléphone"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              value={formData.telephone}
+              onChange={(e) => setFormData({ ...formData, telephone: e.target.value })}
             />
-            <FormControl fullWidth>
-              <InputLabel>Rôle *</InputLabel>
-              <Select
-                value={formData.role}
-                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                label="Rôle *"
-              >
-                {AVAILABLE_ROLES.map(role => (
-                  <MenuItem key={role.value} value={role.value}>{role.label}</MenuItem>
-                ))}
-              </Select>
-            </FormControl>
+
+            <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+              <FormControl fullWidth required sx={{ flex: '1 1 200px' }}>
+                <InputLabel>Rôle</InputLabel>
+                <Select
+                  value={formData.role}
+                  label="Rôle"
+                  disabled={dialogOpen === 'edit' && isSelf(selectedUser)}
+                  onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                >
+                  {(dialogOpen === 'edit' && isAdminUser(selectedUser) ? AVAILABLE_ROLES : ASSIGNABLE_ROLES).map((role) => (
+                    <MenuItem key={role.value} value={role.value}>
+                      {role.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+
+              {!(dialogOpen === 'edit' && isAdminUser(selectedUser)) && (
+                <FormControl
+                  fullWidth
+                  required
+                  sx={{ flex: '1 1 200px' }}
+                  error={!formData.branch_id && !!formError}
+                >
+                  <InputLabel>Branche d'affectation</InputLabel>
+                  <Select
+                    value={formData.branch_id}
+                    label="Branche d'affectation"
+                    onChange={(e) => setFormData({ ...formData, branch_id: e.target.value })}
+                  >
+                    {branches.map((b) => (
+                      <MenuItem key={b.id} value={b.id}>
+                        {b.name}
+                        {b.city ? ` — ${b.city}` : ''}
+                        {b.is_main_branch ? ' (principale)' : ''}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <FormHelperText>
+                    {branches.length === 0 ? "Aucune branche disponible : créez d'abord une branche" : "L'utilisateur travaillera sur cette branche"}
+                  </FormHelperText>
+                </FormControl>
+              )}
+            </Box>
+
+            {dialogOpen === 'create' && (
+              <>
+                <TextField
+                  fullWidth
+                  required
+                  label="Mot de passe"
+                  type={showPassword ? 'text' : 'password'}
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  helperText="8 caractères minimum"
+                  slotProps={{ input: { endAdornment: passwordAdornment } }}
+                />
+                <TextField
+                  fullWidth
+                  required
+                  label="Confirmer le mot de passe"
+                  type={showPassword ? 'text' : 'password'}
+                  value={formData.confirm_password}
+                  onChange={(e) => setFormData({ ...formData, confirm_password: e.target.value })}
+                  error={passwordMismatch}
+                  helperText={passwordMismatch ? 'Les mots de passe ne correspondent pas' : ''}
+                />
+              </>
+            )}
+
             <FormControlLabel
               control={
                 <Switch
                   checked={formData.actif}
+                  disabled={dialogOpen === 'edit' && isSelf(selectedUser)}
                   onChange={(e) => setFormData({ ...formData, actif: e.target.checked })}
                 />
               }
               label="Compte actif"
             />
-            {dialogOpen === 'create' && (
-              <Alert severity="info">
-                Un mot de passe temporaire sera envoyé à l'utilisateur.
-              </Alert>
-            )}
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(null)}>Annuler</Button>
+          <Button onClick={closeDialog}>Annuler</Button>
           <Button
             variant="contained"
             onClick={dialogOpen === 'create' ? handleCreateUser : handleUpdateUser}
             disabled={submitting}
           >
-            {dialogOpen === 'create' ? 'Créer' : 'Enregistrer'}
+            {submitting ? <CircularProgress size={20} /> : dialogOpen === 'create' ? 'Créer' : 'Enregistrer'}
           </Button>
         </DialogActions>
       </Dialog>
 
       {/* Dialog Suppression */}
-      <Dialog open={dialogOpen === 'delete'} onClose={() => setDialogOpen(null)}>
+      <Dialog open={dialogOpen === 'delete'} onClose={closeDialog}>
         <DialogTitle>Confirmer la suppression</DialogTitle>
         <DialogContent>
           <Typography>
-            Êtes-vous sûr de vouloir supprimer l'utilisateur <strong>{selectedUser?.nom_complet}</strong> ?
+            Êtes-vous sûr de vouloir supprimer <strong>{selectedUser?.nom_complet}</strong> ({selectedUser?.email}) ?
           </Typography>
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            Si cet utilisateur a déjà effectué des opérations (ventes, stock...), son compte sera désactivé au lieu
+            d'être supprimé afin de conserver l'historique.
+          </Alert>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDialogOpen(null)}>Annuler</Button>
+          <Button onClick={closeDialog}>Annuler</Button>
           <Button onClick={handleDeleteUser} color="error" variant="contained" disabled={submitting}>
-            Supprimer
+            {submitting ? <CircularProgress size={20} /> : 'Supprimer'}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* Dialog Historique */}
-      <Dialog open={dialogOpen === 'history'} onClose={() => setDialogOpen(null)} maxWidth="lg" fullWidth>
+      {/* Dialog Mot de passe */}
+      <Dialog
+        open={dialogOpen === 'password'}
+        onClose={() => {
+          closeDialog();
+          resetPasswordState();
+        }}
+        maxWidth="sm"
+        fullWidth
+      >
         <DialogTitle>
-          Historique - {selectedUser?.nom_complet}
-          <IconButton aria-label="close" onClick={() => setDialogOpen(null)} sx={{ position: 'absolute', right: 8, top: 8 }}>
+          Mot de passe - {selectedUser?.nom_complet}
+          <IconButton
+            aria-label="close"
+            onClick={() => {
+              closeDialog();
+              resetPasswordState();
+            }}
+            sx={{ position: 'absolute', right: 8, top: 8 }}
+          >
             <CloseIcon />
           </IconButton>
         </DialogTitle>
         <DialogContent>
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" color="text.secondary">Total : {historyTotal} actions</Typography>
-          </Box>
-          {historyLoading ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
-          ) : userHistory.length === 0 ? (
-            <Typography color="text.secondary" align="center" sx={{ py: 4 }}>Aucune action enregistrée</Typography>
+          {!selectedIsSelf && (
+            <ToggleButtonGroup
+              exclusive
+              fullWidth
+              size="small"
+              value={passwordMode}
+              onChange={(_, v: 'set' | 'generate' | null) => {
+                if (v) {
+                  setPasswordMode(v);
+                  setTemporaryPassword(null);
+                }
+              }}
+              sx={{ mb: 2, mt: 1 }}
+            >
+              <ToggleButton value="set">Définir un mot de passe</ToggleButton>
+              <ToggleButton value="generate">Générer un mot de passe temporaire</ToggleButton>
+            </ToggleButtonGroup>
+          )}
+
+          {passwordMode === 'generate' && !selectedIsSelf ? (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {temporaryPassword ? (
+                <>
+                  <Alert severity="success">
+                    Mot de passe réinitialisé. Communiquez-le à l'utilisateur : il ne sera plus affiché.
+                  </Alert>
+                  <TextField
+                    fullWidth
+                    value={temporaryPassword}
+                    label="Mot de passe temporaire"
+                    slotProps={{
+                      input: {
+                        readOnly: true,
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <Tooltip title="Copier">
+                              <IconButton onClick={copyTemporaryPassword} edge="end">
+                                <CopyIcon />
+                              </IconButton>
+                            </Tooltip>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                  />
+                </>
+              ) : (
+                <Alert severity="warning">
+                  Un mot de passe aléatoire sera généré et remplacera immédiatement l'ancien.
+                </Alert>
+              )}
+            </Box>
           ) : (
-            <>
-              <TableContainer component={Paper}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Date</TableCell>
-                      <TableCell>Action</TableCell>
-                      <TableCell>Module</TableCell>
-                      <TableCell>Description</TableCell>
-                      <TableCell>Statut</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {userHistory.map((history) => (
-                      <TableRow key={history.id} hover>
-                        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          {format(new Date(history.created_at), 'dd/MM/yyyy HH:mm:ss')}
-                        </TableCell>
-                        <TableCell><Chip label={history.action_type} size="small" variant="outlined" /></TableCell>
-                        <TableCell><Chip label={history.module} size="small" variant="outlined" /></TableCell>
-                        <TableCell>{history.action_description}</TableCell>
-                        <TableCell>
-                          <Chip label={history.status} size="small" color={history.status === 'success' ? 'success' : 'error'} variant="outlined" />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-              <TablePagination
-                component="div"
-                count={historyTotal}
-                page={historyPage}
-                onPageChange={(_, newPage) => selectedUser && loadUserHistory(selectedUser.id, newPage)}
-                rowsPerPage={20}
-                rowsPerPageOptions={[20]}
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Alert severity="info">
+                {selectedIsSelf
+                  ? 'Pour modifier votre propre mot de passe, saisissez votre mot de passe actuel.'
+                  : 'Minimum 8 caractères.'}
+              </Alert>
+              {selectedIsSelf && (
+                <TextField
+                  fullWidth
+                  required
+                  type="password"
+                  label="Mot de passe actuel"
+                  value={passwordData.old_password}
+                  onChange={(e) => setPasswordData({ ...passwordData, old_password: e.target.value })}
+                />
+              )}
+              <TextField
+                fullWidth
+                required
+                type={showPassword ? 'text' : 'password'}
+                label="Nouveau mot de passe"
+                value={passwordData.new_password}
+                onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
+                slotProps={{ input: { endAdornment: passwordAdornment } }}
               />
+              <TextField
+                fullWidth
+                required
+                type={showPassword ? 'text' : 'password'}
+                label="Confirmer le nouveau mot de passe"
+                value={passwordData.confirm_password}
+                onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
+                error={passwordData.confirm_password !== '' && passwordData.new_password !== passwordData.confirm_password}
+                helperText={
+                  passwordData.confirm_password !== '' && passwordData.new_password !== passwordData.confirm_password
+                    ? 'Les mots de passe ne correspondent pas'
+                    : ''
+                }
+              />
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              closeDialog();
+              resetPasswordState();
+            }}
+          >
+            {temporaryPassword ? 'Fermer' : 'Annuler'}
+          </Button>
+          {passwordMode === 'generate' && !selectedIsSelf ? (
+            !temporaryPassword && (
+              <Button variant="contained" color="warning" onClick={handleResetPassword} disabled={submitting}>
+                {submitting ? <CircularProgress size={20} /> : 'Réinitialiser'}
+              </Button>
+            )
+          ) : (
+            <Button
+              variant="contained"
+              onClick={handleChangePassword}
+              disabled={
+                submitting ||
+                !passwordData.new_password ||
+                passwordData.new_password !== passwordData.confirm_password
+              }
+            >
+              {submitting ? <CircularProgress size={20} /> : 'Changer'}
+            </Button>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      {/* Dialog Historique */}
+      <Dialog open={dialogOpen === 'history'} onClose={closeDialog} maxWidth="lg" fullWidth>
+        <DialogTitle>
+          Historique - {selectedUser?.nom_complet}
+          <IconButton aria-label="close" onClick={closeDialog} sx={{ position: 'absolute', right: 8, top: 8 }}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent>
+          <Tabs value={historyTab} onChange={(_, v) => setHistoryTab(v)} sx={{ mb: 2 }}>
+            <Tab value="sessions" label={`Sessions (${sessionsTotal})`} />
+            <Tab value="actions" label={`Actions (${actionsTotal})`} />
+          </Tabs>
+
+          {historyTab === 'sessions' && (
+            <>
+              {sessionsLoading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                  <CircularProgress />
+                </Box>
+              ) : sessionsError ? (
+                <Alert severity="error">{sessionsError}</Alert>
+              ) : sessions.length === 0 ? (
+                <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
+                  Aucune session enregistrée. Les sessions apparaissent à partir de la prochaine connexion de l'utilisateur.
+                </Typography>
+              ) : (
+                <>
+                  <TableContainer component={Paper}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Connexion</TableCell>
+                          <TableCell>Dernière activité</TableCell>
+                          <TableCell>Durée</TableCell>
+                          <TableCell>Appareil</TableCell>
+                          <TableCell>IP</TableCell>
+                          <TableCell>Branche</TableCell>
+                          <TableCell>Statut</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {sessions.map((s) => (
+                          <TableRow key={s.id} hover>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {formatDateTime(s.login_time, 'DD/MM/YYYY HH:mm:ss')}
+                            </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {formatDateTime(s.last_activity, 'DD/MM/YYYY HH:mm:ss')}
+                            </TableCell>
+                            <TableCell>{formatDuration(s.duration_minutes)}</TableCell>
+                            <TableCell>
+                              {[s.browser, s.os].filter(Boolean).join(' / ') || '—'}
+                              {s.device_type ? ` (${s.device_type})` : ''}
+                            </TableCell>
+                            <TableCell>{s.ip_address || '—'}</TableCell>
+                            <TableCell>{s.branch_name || '—'}</TableCell>
+                            <TableCell>
+                              <Chip
+                                size="small"
+                                variant="outlined"
+                                label={s.is_online ? 'En ligne' : s.is_active ? 'Inactive' : 'Terminée'}
+                                color={s.is_online ? 'success' : 'default'}
+                              />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  <TablePagination
+                    component="div"
+                    count={sessionsTotal}
+                    page={sessionsPage}
+                    onPageChange={(_, p) => selectedUser && loadSessions(selectedUser.id, p)}
+                    rowsPerPage={10}
+                    rowsPerPageOptions={[10]}
+                    labelDisplayedRows={({ from, to, count }) => `${from}-${to} sur ${count}`}
+                  />
+                </>
+              )}
+            </>
+          )}
+
+          {historyTab === 'actions' && (
+            <>
+              {actionsLoading ? (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                  <CircularProgress />
+                </Box>
+              ) : actionsError ? (
+                <Alert severity="error">{actionsError}</Alert>
+              ) : actions.length === 0 ? (
+                <Typography color="text.secondary" align="center" sx={{ py: 4 }}>
+                  Aucune action enregistrée
+                </Typography>
+              ) : (
+                <>
+                  <TableContainer component={Paper}>
+                    <Table size="small">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Date</TableCell>
+                          <TableCell>Action</TableCell>
+                          <TableCell>Module</TableCell>
+                          <TableCell>Description</TableCell>
+                          <TableCell>Statut</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {actions.map((a) => (
+                          <TableRow key={a.id} hover>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {formatDateTime(a.created_at, 'DD/MM/YYYY HH:mm:ss')}
+                            </TableCell>
+                            <TableCell>
+                              <Chip label={a.action_type} size="small" variant="outlined" />
+                            </TableCell>
+                            <TableCell>
+                              <Chip label={a.module} size="small" variant="outlined" />
+                            </TableCell>
+                            <TableCell>{a.action_description}</TableCell>
+                            <TableCell>
+                              <Chip
+                                label={a.status}
+                                size="small"
+                                color={a.status === 'success' ? 'success' : 'error'}
+                                variant="outlined"
+                              />
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  <TablePagination
+                    component="div"
+                    count={actionsTotal}
+                    page={actionsPage}
+                    onPageChange={(_, p) => selectedUser && loadActions(selectedUser.id, p)}
+                    rowsPerPage={20}
+                    rowsPerPageOptions={[20]}
+                    labelDisplayedRows={({ from, to, count }) => `${from}-${to} sur ${count}`}
+                  />
+                </>
+              )}
             </>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* Dialog Mot de passe - CORRECTION: Ajouter le champ ancien mot de passe pour son propre compte */}
-      <Dialog open={dialogOpen === 'password'} onClose={() => setDialogOpen(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>
-          Changer le mot de passe - {selectedUser?.nom_complet}
-          <IconButton aria-label="close" onClick={() => setDialogOpen(null)} sx={{ position: 'absolute', right: 8, top: 8 }}>
-            <CloseIcon />
-          </IconButton>
-        </DialogTitle>
-        <DialogContent>
-          <Alert severity={isCurrentUser() ? "info" : "warning"} sx={{ mb: 2 }}>
-            {isCurrentUser() 
-              ? "Pour modifier votre propre mot de passe, vous devez saisir votre mot de passe actuel" 
-              : "Minimum 8 caractères"}
-          </Alert>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {/* Afficher l'ancien mot de passe UNIQUEMENT pour son propre compte */}
-            {isCurrentUser() && (
-              <TextField
-                fullWidth
-                type="password"
-                label="Mot de passe actuel *"
-                value={passwordData.old_password}
-                onChange={(e) => setPasswordData({ ...passwordData, old_password: e.target.value })}
-                required
-              />
-            )}
-            <TextField
-              fullWidth
-              type="password"
-              label="Nouveau mot de passe *"
-              value={passwordData.new_password}
-              onChange={(e) => setPasswordData({ ...passwordData, new_password: e.target.value })}
-              required
-            />
-            <TextField
-              fullWidth
-              type="password"
-              label="Confirmer le nouveau mot de passe *"
-              value={passwordData.confirm_password}
-              onChange={(e) => setPasswordData({ ...passwordData, confirm_password: e.target.value })}
-              error={passwordData.confirm_password !== '' && passwordData.new_password !== passwordData.confirm_password}
-              helperText={passwordData.confirm_password !== '' && passwordData.new_password !== passwordData.confirm_password 
-                ? 'Les mots de passe ne correspondent pas' 
-                : ''}
-            />
-          </Box>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => {
-            setDialogOpen(null);
-            setPasswordData({ old_password: '', new_password: '', confirm_password: '' });
-          }}>
-            Annuler
-          </Button>
-          <Button
-            variant="contained"
-            onClick={handleChangePassword}
-            disabled={submitting || !passwordData.new_password || passwordData.new_password !== passwordData.confirm_password}
-          >
-            Changer
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Snackbar */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={6000}

@@ -661,6 +661,20 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         console.log('🔐 Déconnexion utilisateur');
+        // Clôturer la session côté serveur (best effort, ne bloque pas la déconnexion)
+        try {
+          const token = get().token;
+          const baseUrl = (import.meta.env.VITE_API_URL?.trim() || 'http://localhost:8000/api/v1').replace(/\/$/, '');
+          if (token) {
+            void fetch(`${baseUrl}/auth/logout`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+              keepalive: true,
+            }).catch(() => undefined);
+          }
+        } catch {
+          /* ignore */
+        }
         get().clearAuth();
         window.location.href = '/login';
       },
