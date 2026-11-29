@@ -50,6 +50,7 @@ import CorbeillePage from '@/pages/CorbeillePage';
 import BranchSelectionPage from '@/pages/BranchSelectionPage';
 import ControlPage from '@/pages/ControlPage';
 import BranchWelcomePage from '@/pages/BranchWelcomePage';
+import CashRegisterPage from '@/modules/cash-register/CashRegisterPage';
 
 // ========== COMPOSANTS WRAPPERS ==========
 
@@ -182,6 +183,48 @@ const VendorLayout = () => {
   );
 };
 
+// ========== LAYOUT CAISSE ==========
+// Un caissier est désigné par l'admin parmi n'importe quel utilisateur de la branche, y compris
+// un vendeur (qui n'a pas accès à AdminLayout). On réutilise donc AdminLayout pour le back-office
+// et on affiche un cadre plein écran (sans menu latéral) pour les vendeurs.
+// Les droits fins (caissier / admin) sont vérifiés par la page ET par le serveur.
+const CashRegisterLayout = () => {
+  const { user, isLoading } = useAuthStore();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const isSeller = user.role === 'seller' || user.role === 'vendeur';
+  if (!isSeller) {
+    return <AdminLayout />;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <div className="border-b border-slate-200 bg-white px-4 py-3">
+        <a
+          href="/vendor-pos"
+          className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+        >
+          ← Retour aux ventes
+        </a>
+      </div>
+      <div className="p-4 sm:p-6">
+        <Outlet />
+      </div>
+    </div>
+  );
+};
+
 // ========== LAYOUT PUBLIC ==========
 const PublicLayout = () => {
   const { isAuthenticated, user, isLoading } = useAuthStore();
@@ -284,6 +327,11 @@ export default function AppRoutes() {
         <Route path="detail/:type" element={<DashboardDetailScreen />} />
       </Route>
       
+      {/* CAISSE : caissiers désignés + admins (les vendeurs-caissiers ont un cadre dédié) */}
+      <Route path="/cash-register" element={<CashRegisterLayout />}>
+        <Route index element={<CashRegisterPage />} />
+      </Route>
+
       <Route path="/factures" element={<AdminLayout />}>
         <Route index element={<FactureManager />} />
       </Route>

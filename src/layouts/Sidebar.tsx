@@ -171,7 +171,7 @@ const menuGroups: MenuGroup[] = [
       { icon: <BadgeEuro size={20}/>, label: "Chiffre d'Affaires", href: '/finance', roles: ["admin", "comptable", "gestionnaire"] },
       { icon: <DollarSign size={20}/>, label: 'Dépenses', href: '/expenses', roles: ["admin", "comptable", "gestionnaire"] },
       { icon: <TrendingUp size={20}/>, label: 'Bénéfices', href: '/profits', roles: ["admin", "comptable"] },
-      { icon: <Wallet size={20}/>, label: 'Caisse', href: '/cash-register', roles: ["admin", "comptable", "caissier"] }
+      { icon: <Wallet size={20}/>, label: 'Caisse', href: '/cash-register', roles: ["admin", "gestionnaire", "pharmacien", "comptable", "caissier"] }
     ]
   },
   {

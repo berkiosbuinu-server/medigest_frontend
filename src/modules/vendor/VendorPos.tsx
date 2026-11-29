@@ -20,9 +20,12 @@ import {
   DollarSign,
   Clock,
   AlertTriangle,
-  PackageX
+  PackageX,
+  Wallet
 } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
+import { Link } from 'react-router-dom';
+import { cashRegisterService } from '@/services/cashRegisterService';
 import { useOnline } from '@/hooks/useOnline';
 import { posService, CartItem, Product, PaymentMethod, CurrencyConfig } from '@/services/posService';
 import { useToast } from '@/hooks/useToast';
@@ -531,6 +534,26 @@ const VendorPos = observer(() => {
   const isOnline = useOnline();
   const { toast } = useToast();
   const { user } = useAuthStore();
+
+  // Mode caisse : lien vers /cash-register (caissier → encaisser ; vendeur → suivre ses ventes)
+  const [cashMode, setCashMode] = useState<{ enabled: boolean; isCashier: boolean }>({
+    enabled: false,
+    isCashier: false,
+  });
+  useEffect(() => {
+    let cancelled = false;
+    cashRegisterService
+      .getSettings()
+      .then((s) => {
+        if (!cancelled) setCashMode({ enabled: s.is_enabled, isCashier: s.current_user_is_cashier });
+      })
+      .catch(() => {
+        /* non bloquant : sans mode caisse, l'écran de vente reste inchangé */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
   const { fetchSales, addSaleFromApi } = useSaleStore();
 
   // États
@@ -934,6 +957,15 @@ const VendorPos = observer(() => {
               </div>
               <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{cashierInfo?.name || 'Vendeur'}</span>
             </div>
+            {(cashMode.enabled || cashMode.isCashier) && (
+              <Link
+                to="/cash-register"
+                className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+              >
+                <Wallet size={14} />
+                {cashMode.isCashier ? 'Caisse' : 'Mes ventes en caisse'}
+              </Link>
+            )}
             {!isOnline && <WifiOff size={16} className="text-amber-500" />}
           </div>
         </div>
