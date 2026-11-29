@@ -145,8 +145,6 @@ const AVAILABLE_ROLES = [
   { value: 'preparateur', label: 'Préparateur', color: '#607d8b' },
   { value: 'membre', label: 'Membre', color: '#9e9e9e' },
 ];
-// "admin" ne peut pas être attribué depuis cette page
-const ASSIGNABLE_ROLES = AVAILABLE_ROLES.filter((r) => r.value !== 'admin');
 
 const getErrorMessage = (error: any, fallback: string): string => {
   const detail = error?.response?.data?.detail;
@@ -411,7 +409,7 @@ const UserPageControl: React.FC = () => {
   const validateCreate = (): string | null => {
     if (!formData.nom_complet.trim() || formData.nom_complet.trim().length < 2) return 'Le nom complet est obligatoire (2 caractères minimum)';
     if (!formData.email.trim()) return "L'email est obligatoire";
-    if (!formData.branch_id) return "Veuillez sélectionner la branche d'affectation";
+    if (formData.role !== 'admin' && !formData.branch_id) return "Veuillez sélectionner la branche d'affectation";
     if (!formData.password) return 'Le mot de passe est obligatoire';
     if (formData.password.length < 8) return 'Le mot de passe doit contenir au moins 8 caractères';
     if (formData.password !== formData.confirm_password) return 'Les mots de passe ne correspondent pas';
@@ -433,7 +431,7 @@ const UserPageControl: React.FC = () => {
         password: formData.password,
         role: formData.role,
         telephone: formData.telephone.trim() || undefined,
-        branch_id: formData.branch_id,
+        branch_id: formData.role === 'admin' ? undefined : formData.branch_id,
         is_active: formData.actif,
       });
       showSnackbar('Utilisateur créé avec succès');
@@ -453,7 +451,7 @@ const UserPageControl: React.FC = () => {
       setFormError('Le nom complet est obligatoire (2 caractères minimum)');
       return;
     }
-    if (!isAdminUser(selectedUser) && !formData.branch_id) {
+    if (formData.role !== 'admin' && !formData.branch_id) {
       setFormError("Veuillez sélectionner la branche d'affectation");
       return;
     }
@@ -467,7 +465,7 @@ const UserPageControl: React.FC = () => {
         role: formData.role,
         actif: formData.actif,
       };
-      if (!isAdminUser(selectedUser) && formData.branch_id !== getUserBranchId(selectedUser)) {
+      if (formData.role !== 'admin' && formData.branch_id !== getUserBranchId(selectedUser)) {
         payload.active_branch_id = formData.branch_id;
       }
       await api.put(`/users/${selectedUser.id}`, payload);
@@ -861,7 +859,7 @@ const UserPageControl: React.FC = () => {
                   disabled={dialogOpen === 'edit' && isSelf(selectedUser)}
                   onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 >
-                  {(dialogOpen === 'edit' && isAdminUser(selectedUser) ? AVAILABLE_ROLES : ASSIGNABLE_ROLES).map((role) => (
+                  {AVAILABLE_ROLES.map((role) => (
                     <MenuItem key={role.value} value={role.value}>
                       {role.label}
                     </MenuItem>
@@ -869,7 +867,14 @@ const UserPageControl: React.FC = () => {
                 </Select>
               </FormControl>
 
-              {!(dialogOpen === 'edit' && isAdminUser(selectedUser)) && (
+              {formData.role === 'admin' && (
+                <Alert severity="info" sx={{ flex: '1 1 100%' }}>
+                  Un administrateur a accès à toute l'entreprise et n'est rattaché à aucune branche : il choisit la
+                  branche sur laquelle il travaille.
+                </Alert>
+              )}
+
+              {formData.role !== 'admin' && (
                 <FormControl
                   fullWidth
                   required
