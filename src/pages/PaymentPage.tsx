@@ -158,7 +158,7 @@ export default function PaymentPage() {
   const formatPrice = useCallback((price: number) => {
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
-      currency: 'EUR',
+      currency: 'USD',
       minimumFractionDigits: 0,
       maximumFractionDigits: 2
     }).format(price);

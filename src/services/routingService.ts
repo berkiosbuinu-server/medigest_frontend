@@ -4,7 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSubscription } from '@/hooks/useSubscription';
 
-export type UserRole = 'super_admin' | 'admin' | 'seller' | 'vendeur';
+export type UserRole = 'admin' | 'seller' | 'vendeur';
 
 export interface RoutingDecision {
   shouldRedirect: boolean;
@@ -16,14 +16,12 @@ export const ROUTE_CONFIG = {
   public: ['/', '/services', '/formations', '/tarifs', '/login', '/register', '/forgot-password', '/verify-otp', '/out-of-service'] as const,
   subscription: ['/subscription', '/payment', '/payment-success', '/activate-code'] as const,
   roleDefaults: {
-    super_admin: '/super-admin',
     admin: '/bienvenue',
     seller: '/vendor-pos',
     vendeur: '/vendor-pos',
     default: '/bienvenue',
   },
   roleAllowedRoutes: {
-    super_admin: ['/super-admin', '/superadmin-welcome'],
     admin: ['/dashboard', '/bienvenue', '/settings', '/stock', '/inventaire', '/transfers', '/returns', '/monitoring', '/finance', '/capital', '/expenses', '/profits', '/suppliers', '/clients', '/users', '/reports', '/factures', '/historique', '/rapports'],
     seller: ['/vendor-pos', '/vendor-pos/stock-report'],
   },
@@ -137,16 +135,9 @@ export class RoutingService {
       return { shouldRedirect: false, targetPath: null, reason: 'trial_actif' };
     }
 
-    // 3. Super Admin
-    if (user.role === 'super_admin') {
-      if (!currentPath.startsWith('/super-admin') && currentPath !== '/superadmin-welcome') {
-        return {
-          shouldRedirect: true,
-          targetPath: '/super-admin',
-          reason: 'super_admin_redirect',
-        };
-      }
-      return { shouldRedirect: false, targetPath: null, reason: 'super_admin_route_valide' };
+    // L’espace SuperAdmin est exclusivement hébergé dans medigest_superadmin.
+    if (user.role === 'super_admin' || user.role === 'superadmin') {
+      return { shouldRedirect: true, targetPath: '/login', reason: 'superadmin_external_application' };
     }
 
     // 4. Vérification de l'abonnement
@@ -193,7 +184,6 @@ export class RoutingService {
   }
 
   private getNormalizedRole(role: string): UserRole {
-    if (role === 'super_admin') return 'super_admin';
     if (role === 'seller' || role === 'vendeur') return 'seller';
     return 'admin';
   }

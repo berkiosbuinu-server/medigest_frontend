@@ -2,11 +2,6 @@
 import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
-// SuperAdmins
-import SuperAdminDashboard from '@/pages/superadmin/SuperAdminDashboard';
-import SuperAdminRegister from '@/pages/superadmin/SuperAdminRegister';
-import AdminGenerateCodePage from '@/pages/superadmin/AdminGenerateCodePage';
-import SuperAdminWelcome from '@/pages/superadmin/SuperAdminWelcome';
 
 // Pages - Auth
 import Login from '@/modules/auth/views/Login';
@@ -183,32 +178,6 @@ const VendorLayout = () => {
   );
 };
 
-// ========== LAYOUT SUPER ADMIN ==========
-const SuperAdminLayout = () => {
-  const { user, isLoading } = useAuthStore();
-  
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
-      </div>
-    );
-  }
-  
-  const isSuperAdmin = user?.role === 'super_admin';
-  
-  if (!isSuperAdmin) {
-    console.log('Accès refusé - SuperAdminLayout:', { role: user?.role });
-    return <Navigate to="/login" replace />;
-  }
-  
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <Outlet />
-    </div>
-  );
-};
-
 // ========== LAYOUT PUBLIC ==========
 const PublicLayout = () => {
   const { isAuthenticated, user, isLoading } = useAuthStore();
@@ -225,7 +194,7 @@ const PublicLayout = () => {
     // Redirection basée sur le rôle
     switch (user.role) {
       case 'super_admin':
-        return <Navigate to="/super-admin" replace />;
+        return <Navigate to="/login" replace />;
       case 'seller':
       case 'vendeur':
         return <Navigate to="/vendor-pos" replace />;
@@ -293,15 +262,6 @@ export default function AppRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/verify-otp" element={<VerifyOtp />} />
         <Route path="/out-of-service" element={<OutOfService />} />
-        <Route path="/super-admin/register" element={<SuperAdminRegister />} />
-        <Route path="/superadmin-welcome" element={<SuperAdminWelcome />} />
-      </Route>
-      
-      {/* ROUTES SUPER ADMIN */}
-      <Route path="/super-admin" element={<SuperAdminLayout />}>
-        <Route index element={<SuperAdminDashboard />} />
-        <Route path="tenant/:tenantId" element={<SuperAdminDashboard />} />
-        <Route path="tenant" element={<Navigate to="/super-admin" replace />} />
       </Route>
       
       {/* ROUTES VENDEUR */}

@@ -153,6 +153,8 @@ export default function ProductFormModal({
   const [isGeneratingBarcode, setIsGeneratingBarcode] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [isLoadingCategories, setIsLoadingCategories] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Array<{ id: string; name: string; parent_id?: string | null }>>([]);
 
@@ -484,6 +486,10 @@ export default function ProductFormModal({
       setError('Le nom du produit est requis.');
       return;
     }
+    if (!formData.category.trim() || !categories.some((item) => item.name.toLowerCase() === formData.category.trim().toLowerCase())) {
+      setError('Sélectionnez une catégorie existante. Créez d’abord la catégorie si nécessaire.');
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -616,6 +622,23 @@ export default function ProductFormModal({
       </div>
     );
   }
+
+  const handleCreateCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    setIsCreatingCategory(true);
+    setError(null);
+    try {
+      const created = await inventoryService.createCategory({ name, is_active: true });
+      setCategories((current) => [...current, { id: created.id, name: created.name, parent_id: created.parent_id ?? null }]);
+      setFormData((current) => ({ ...current, category: created.name }));
+      setNewCategoryName('');
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setIsCreatingCategory(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -752,22 +775,39 @@ export default function ProductFormModal({
 
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">
-                Catégorie
+                Catégorie <span className="text-red-500">*</span>
               </label>
-              <input
-                type="text"
+              <select
                 value={formData.category}
                 onChange={(e) => handleChange('category', e.target.value)}
-                list="product-categories-list"
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-medical"
-                placeholder="Ex: Médicaments"
-              />
-              <datalist id="product-categories-list">
-                {!isLoadingCategories &&
-                  categories.map((cat) => (
-                    <option key={cat.id} value={cat.name} />
-                  ))}
-              </datalist>
+                required
+                disabled={isLoadingCategories || categories.length === 0}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-medical disabled:bg-slate-100"
+              >
+                <option value="">{isLoadingCategories ? 'Chargement...' : 'Sélectionner une catégorie'}</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.name}>{cat.name}</option>
+                ))}
+              </select>
+              {categories.length === 0 && !isLoadingCategories && (
+                <p className="mt-1 text-xs text-amber-700">Aucune catégorie. Créez-en une avant d’enregistrer ce produit.</p>
+              )}
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="Nom de la nouvelle catégorie"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateCategory}
+                  disabled={!newCategoryName.trim() || isCreatingCategory}
+                  className="rounded-lg bg-medical px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  {isCreatingCategory ? 'Création...' : 'Créer'}
+                </button>
+              </div>
             </div>
 
             <div>

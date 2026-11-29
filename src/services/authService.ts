@@ -4,9 +4,26 @@ export interface RegisterData {
   email: string;
   password: string;
   confirm_password: string;
+  admin_telephone?: string;
   nom_complet: string;
   nom_pharmacie: string;
   ville: string;
+  adresse?: string;
+  heure_debut?: string;
+  heure_fin?: string;
+  jours_service?: string[];
+  subscription_months?: number;
+  manager_nom_complet?: string;
+  manager_email?: string;
+  manager_telephone?: string;
+  manager_password?: string;
+  manager_confirm_password?: string;
+  branch_name?: string;
+  branch_address?: string;
+  branch_city?: string;
+  branch_heure_debut?: string;
+  branch_heure_fin?: string;
+  branch_jours_service?: string[];
   telephone: string;
   type_pharmacie: string;
   plan: string;
@@ -41,6 +58,7 @@ export interface ChangePlanData {
 export interface CreateSubscriptionPaymentData {
   plan: string;
   billing_period: string;
+  months?: number;
   payment_method: string;
   amount: number;
   reference?: string;
@@ -132,8 +150,16 @@ export interface RegisterResponse {
     pharmacy_id: string;
     plan: string;
     plan_name: string;
-    trial_end_date: string;
+    subscription_end_date: string;
     trial_days: number;
+    registration_fee?: number;
+    payment_required?: boolean;
+    amount_due_usd?: number;
+    paid_months?: number;
+    bonus_months?: number;
+    branch_id?: string;
+    manager_id?: string;
+    manager_user_id?: string;
     subscription: {
       id: string;
       status: string;
@@ -161,7 +187,8 @@ export interface RegisterResponse {
       message: string;
       note: string;
     };
-    trial_info: string;
+    subscription_info?: string;
+    trial_info?: string;
     dashboard_access: string;
   };
   recommendations: string[];
@@ -421,15 +448,19 @@ export const authService = {
       payment_method: string;
       status: string;
       reference: string | null;
-      paid_at: string;
+      paid_at: string | null;
+      currency?: string;
     };
     subscription: {
       plan: string;
       billing_period: string;
+      months_paid?: number;
+      bonus_months?: number;
       period_start: string;
       period_end: string;
-      tenant_status: string;
-      limits: {
+      status?: string;
+      tenant_status?: string;
+      limits?: {
         max_users: number;
         max_products: number;
         max_pharmacies: number;

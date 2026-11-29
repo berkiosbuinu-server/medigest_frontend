@@ -298,7 +298,7 @@ export default function ActivationCodePage() {
                       </p>
                       {codeInfo.price && codeInfo.price > 0 && (
                         <p className="text-xs font-bold text-green-700">
-                          {codeInfo.price} {codeInfo.currency || 'EUR'}
+                          {codeInfo.price} {codeInfo.currency || 'USD'}
                         </p>
                       )}
                       {codeInfo.valid_until && (

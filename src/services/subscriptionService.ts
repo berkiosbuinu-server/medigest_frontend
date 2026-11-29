@@ -227,7 +227,7 @@ export const getUsageColorClass = (percentage: number): string => {
 /**
  * Formate un montant en devise
  */
-export const formatAmount = (amount: number, currency: string = 'EUR'): string => {
+export const formatAmount = (amount: number, currency: string = 'USD'): string => {
   return new Intl.NumberFormat('fr-FR', {
     style: 'currency',
     currency: currency,
@@ -333,7 +333,7 @@ export const getSubscription = async (): Promise<Subscription> => {
         start_date: data.subscription.start_date,
         end_date: data.subscription.end_date,
         price: data.subscription.price || 0,
-        currency: data.subscription.currency || 'EUR',
+        currency: data.subscription.currency || 'USD',
         billing_cycle: data.subscription.billing_cycle || 'monthly',
         auto_renew: data.subscription.auto_renew,
         days_remaining: data.subscription.days_remaining,
@@ -349,7 +349,7 @@ export const getSubscription = async (): Promise<Subscription> => {
       start_date: data.start_date,
       end_date: data.end_date,
       price: data.price || 0,
-      currency: data.currency || 'EUR',
+      currency: data.currency || 'USD',
       billing_cycle: data.billing_cycle || 'monthly',
       auto_renew: data.auto_renew,
       days_remaining: data.days_remaining,
@@ -534,7 +534,7 @@ export const getBillingHistory = async (
           id: item.id,
           date: item.issue_date || item.date,
           amount: item.total_amount || item.amount,
-          currency: item.currency || 'EUR',
+          currency: item.currency || 'USD',
           status: item.status,
           type: item.type || (item.status === 'paid' ? 'transaction' : 'invoice'),
           invoice_url: item.invoice_url,

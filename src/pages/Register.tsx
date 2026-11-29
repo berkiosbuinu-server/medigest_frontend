@@ -5,10 +5,12 @@ import {
   Building2, CheckCircle2, ArrowRight, ShieldCheck,
   AlertCircle, ChevronRight, Stethoscope, Calendar,
   Gift, Clock, Star, Users, Package, Store,
-  Award, Sparkles, BadgeCheck, LogIn, Loader2,
+  Award, Sparkles, BadgeCheck, Loader2,
   Eye, EyeOff, Check, X
 } from 'lucide-react';
 import { authService } from '@/services/authService';
+import api from '@/api/client';
+import { useAuthStore } from '@/store/useAuthStore';
 
 // Types
 interface Plan {
@@ -34,14 +36,29 @@ interface FormData {
   email: string;
   password: string;
   confirm_password: string;
+  admin_telephone: string;
   nom_complet: string;
   nom_pharmacie: string;
   ville: string;
+  adresse: string;
+  heure_debut: string;
+  heure_fin: string;
+  jours_service: string[];
   telephone: string;
   type_pharmacie: string;
   pays: string;
   plan: string;
   plan_name: string;
+  subscription_months: number;
+  manager_nom_complet: string;
+  manager_email: string;
+  manager_telephone: string;
+  manager_password: string;
+  manager_confirm_password: string;
+  branch_name: string;
+  branch_heure_debut: string;
+  branch_heure_fin: string;
+  branch_jours_service: string[];
 }
 
 interface ConflictError {
@@ -67,18 +84,9 @@ interface AvailabilityCheck {
 // Constantes
 const PLANS: Plan[] = [
   { 
-    id: 'trial', 
-    name: 'Essai Gratuit', 
-    price: '0$', 
-    features: ['5 Utilisateurs', '2000 Produits', '14 jours d\'essai', 'Support prioritaire'],
-    popular: true,
-    icon: Gift,
-    limits: { max_users: 5, max_products: 2000, max_pharmacies: 1 }
-  },
-  { 
     id: 'starter', 
     name: 'Starter', 
-    price: '5$', 
+    price: '5 USD', 
     features: ['5 Utilisateurs', '1500 Produits', 'Support email'],
     popular: false,
     icon: Users,
@@ -87,7 +95,7 @@ const PLANS: Plan[] = [
   { 
     id: 'professional', 
     name: 'Professionnel', 
-    price: '8$', 
+    price: '8 USD', 
     features: ['20 Utilisateurs', '3000 Produits', 'Transferts inter-stocks', 'Support prioritaire'],
     popular: false,
     icon: Package,
@@ -96,7 +104,7 @@ const PLANS: Plan[] = [
   { 
     id: 'enterprise', 
     name: 'Entreprise', 
-    price: '15$', 
+    price: '15 USD', 
     features: ['20 Utilisateurs', '10000 Produits', 'API d\'inventaire', 'Support 24/7'],
     popular: false,
     icon: Store,
@@ -105,7 +113,7 @@ const PLANS: Plan[] = [
   { 
     id: 'infinite', 
     name: 'Infinite', 
-    price: '30$', 
+    price: '30 USD', 
     features: ['Utilisateurs illimités', 'Produits illimités', 'Multi-dépôts', 'Support dédié'],
     popular: false,
     icon: Award,
@@ -114,24 +122,17 @@ const PLANS: Plan[] = [
 ];
 
 const PHARMACY_TYPES: PharmacyType[] = [
-  { id: 'officine', label: 'Officine de ville' },
-  { id: 'hospitaliere', label: 'Pharmacie Hospitalière' },
-  { id: 'grossiste', label: 'Grossiste / Distributeur' },
-  { id: 'depot', label: 'Dépôt Pharmaceutique' },
+  { id: 'officine', label: 'Pharmacie d’officine — Pharmacie classique ouverte au public' },
+  { id: 'hospitaliere', label: 'Pharmacie hospitalière — Approvisionnement des services médicaux' },
+  { id: 'communautaire', label: 'Pharmacie communautaire — Membres et prix préférentiels' },
+  { id: 'grossiste', label: 'Pharmacie grossiste-répartiteur — Distribution en gros' },
+  { id: 'clinique', label: 'Pharmacie de clinique — Pharmacie interne à une clinique' },
+  { id: 'specialisee', label: 'Pharmacie spécialisée — Oncologie, diabète, dermatologie, etc.' },
+  { id: 'preparation_magistrale', label: 'Pharmacie de préparation magistrale — Préparations personnalisées' },
+  { id: 'en_ligne', label: 'Pharmacie en ligne — Vente sur Internet selon la réglementation' },
+  { id: 'humanitaire', label: 'Pharmacie humanitaire — ONG et programmes humanitaires' },
+  { id: 'veterinaire', label: 'Pharmacie vétérinaire — Médicaments pour animaux' },
 ];
-
-const TRIAL_DAYS = 14;
-
-// Fonctions utilitaires
-const getTrialEndDate = (): string => {
-  const date = new Date();
-  date.setDate(date.getDate() + TRIAL_DAYS);
-  return date.toLocaleDateString('fr-FR', { 
-    day: 'numeric', 
-    month: 'long', 
-    year: 'numeric' 
-  });
-};
 
 const validatePhone = (phone: string): boolean => {
   const cleaned = phone.replace(/\D/g, '');
@@ -162,12 +163,17 @@ const isPasswordValid = (validation: PasswordValidation): boolean => {
 
 export default function Register(): React.ReactElement {
   const navigate = useNavigate();
+  const { setAuth } = useAuthStore();
   const [step, setStep] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
   const [conflict, setConflict] = useState<ConflictError | null>(null);
-  const [trialEndDate] = useState<string>(getTrialEndDate());
-  const [registrationSuccess, setRegistrationSuccess] = useState<boolean>(false);
-  const [userCredentials, setUserCredentials] = useState<{ email: string; password: string } | null>(null);
+  const [pendingSession, setPendingSession] = useState<{ user: any; access_token: string; refresh_token?: string } | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<string>('mobile_money');
+  const [paymentReference, setPaymentReference] = useState<string>('');
+  const [paymentSubmitted, setPaymentSubmitted] = useState<boolean>(false);
+  const [categoryName, setCategoryName] = useState<string>('');
+  const [createdCategories, setCreatedCategories] = useState<string[]>([]);
+  const [categorySaving, setCategorySaving] = useState<boolean>(false);
   const [passwordError, setPasswordError] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
@@ -198,14 +204,29 @@ export default function Register(): React.ReactElement {
     email: '',
     password: '',
     confirm_password: '',
+    admin_telephone: '',
     nom_complet: '',
     nom_pharmacie: '',
     ville: '',
+    adresse: '',
+    heure_debut: '08:00',
+    heure_fin: '20:00',
+    jours_service: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
     telephone: '',
     type_pharmacie: 'officine',
     pays: 'CD',
-    plan: 'trial',
-    plan_name: 'Essai gratuit'
+    plan: 'starter',
+    plan_name: 'Starter',
+    subscription_months: 3,
+    manager_nom_complet: '',
+    manager_email: '',
+    manager_telephone: '',
+    manager_password: '',
+    manager_confirm_password: '',
+    branch_name: 'Succursale principale',
+    branch_heure_debut: '08:00',
+    branch_heure_fin: '20:00',
+    branch_jours_service: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
   });
 
   // Debounce timers
@@ -414,34 +435,31 @@ export default function Register(): React.ReactElement {
     }
   }, []);
 
-  // Vérifier si l'étape 1 est valide - CORRIGÉE
+  // Étape 1 : informations de la pharmacie
   const isStep1Valid = (): boolean => {
-    // Si la vérification n'a pas encore eu lieu (null), on considère que c'est bon
-    const emailValid = availability.email === null || availability.email?.available === true;
-    const passwordsMatch = formData.password === formData.confirm_password;
-    const passwordValid = isPasswordValid(passwordValidation);
-    
-    return (
-      formData.nom_complet.trim() !== '' &&
-      formData.email.trim() !== '' &&
-      passwordValid &&
-      passwordsMatch &&
-      emailValid
-    );
-  };
-
-  // Vérifier si l'étape 2 est valide - CORRIGÉE
-  const isStep2Valid = (): boolean => {
     const pharmacyNameValid = availability.pharmacy_name === null || availability.pharmacy_name?.available === true;
     const phoneValid = availability.phone === null || (availability.phone?.available === true && validatePhone(formData.telephone));
-    
-    return (
-      formData.nom_pharmacie.trim() !== '' &&
-      formData.ville.trim() !== '' &&
-      formData.telephone.trim() !== '' &&
-      pharmacyNameValid &&
-      phoneValid
-    );
+    return formData.nom_pharmacie.trim() !== '' && formData.ville.trim() !== '' &&
+      formData.adresse.trim() !== '' && formData.jours_service.length > 0 &&
+      formData.telephone.trim() !== '' && pharmacyNameValid && phoneValid &&
+      formData.heure_debut < formData.heure_fin;
+  };
+
+  // Étape 2 : compte administrateur
+  const isStep2Valid = (): boolean => {
+    const emailValid = availability.email === null || availability.email?.available === true;
+    return formData.nom_complet.trim() !== '' && formData.email.trim() !== '' &&
+      validatePhone(formData.admin_telephone) && isPasswordValid(passwordValidation) && formData.password === formData.confirm_password && emailValid;
+  };
+
+  const isStep4Valid = (): boolean => {
+    return formData.branch_name.trim() !== '' && formData.manager_nom_complet.trim() !== '' &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.manager_email) &&
+      validatePhone(formData.manager_telephone) && formData.manager_password.length >= 8 &&
+      /[A-Z]/.test(formData.manager_password) && /[a-z]/.test(formData.manager_password) &&
+      /[0-9]/.test(formData.manager_password) &&
+      formData.manager_password === formData.manager_confirm_password &&
+      formData.branch_jours_service.length > 0 && formData.branch_heure_debut < formData.branch_heure_fin;
   };
 
   // Vérifier si l'étape 3 est valide
@@ -465,48 +483,37 @@ export default function Register(): React.ReactElement {
   }, [formData, availability, step, passwordValidation]);
 
   const handleNextStep = (): void => {
-    if (step === 1 && isStep1Valid()) {
-      setStep(2);
-    } else if (step === 2 && isStep2Valid()) {
-      setStep(3);
-    } else if (step === 1 && !isStep1Valid()) {
-      if (availability.email !== null && !availability.email?.available && formData.email) {
-        setPasswordError('Veuillez utiliser un email non utilisé');
-      } else if (!isPasswordValid(passwordValidation)) {
-        setPasswordError('Veuillez respecter toutes les règles de sécurité du mot de passe');
-      } else if (formData.password !== formData.confirm_password) {
-        setPasswordError('Les mots de passe ne correspondent pas');
-      }
-    } else if (step === 2 && !isStep2Valid()) {
-      if (availability.pharmacy_name !== null && !availability.pharmacy_name?.available && formData.nom_pharmacie) {
-        setConflict({
-          error: 'pharmacy_name_exists',
-          message: 'Ce nom de pharmacie est déjà utilisé',
-          suggestion: availability.pharmacy_name?.alternatives?.[0] || 'Ajoutez votre localisation'
-        });
-      } else if (availability.phone !== null && !availability.phone?.available && formData.telephone) {
-        setConflict({
-          error: 'phone_already_used',
-          message: 'Ce numéro de téléphone est déjà utilisé',
-          suggestion: 'Utilisez un autre numéro'
-        });
-      } else if (!validatePhone(formData.telephone)) {
-        alert('Numéro de téléphone invalide (9-12 chiffres requis)');
-      }
+    if (step === 1) {
+      if (isStep1Valid()) setStep(2);
+      else if (availability.pharmacy_name?.available === false) {
+        setConflict({ error: 'pharmacy_name_exists', message: 'Ce nom de pharmacie est déjà utilisé', suggestion: availability.pharmacy_name.alternatives?.[0] || 'Ajoutez votre localisation' });
+      } else if (availability.phone?.available === false) {
+        setConflict({ error: 'phone_already_used', message: 'Ce numéro de téléphone est déjà utilisé', suggestion: 'Utilisez un autre numéro' });
+      } else if (!validatePhone(formData.telephone)) alert('Numéro de téléphone invalide (9-12 chiffres requis)');
+      else if (formData.heure_debut >= formData.heure_fin) alert("L'heure de fin doit être postérieure à l'heure de début.");
+    } else if (step === 2) {
+      if (isStep2Valid()) setStep(3);
+      else if (availability.email?.available === false) setPasswordError('Veuillez utiliser un email non utilisé');
+      else if (!isPasswordValid(passwordValidation)) setPasswordError('Veuillez respecter toutes les règles de sécurité du mot de passe');
+      else if (formData.password !== formData.confirm_password) setPasswordError('Les mots de passe ne correspondent pas');
+    } else if (step === 3 && isStep3Valid()) {
+      setStep(4);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
     
-    if (step < 3) {
+    if (step < 4) {
       handleNextStep();
       return;
     }
 
-    if (!isStep1Valid() || !isStep2Valid() || !isStep3Valid()) {
+    if (!isStep1Valid() || !isStep2Valid() || !isStep3Valid() || !isStep4Valid()) {
       if (!isStep1Valid()) setStep(1);
       else if (!isStep2Valid()) setStep(2);
+      else if (!isStep3Valid()) setStep(3);
+      else setStep(4);
       return;
     }
 
@@ -519,36 +526,43 @@ export default function Register(): React.ReactElement {
         email: formData.email.toLowerCase().trim(),
         password: formData.password,
         confirm_password: formData.confirm_password,
+        admin_telephone: formatPhone(formData.admin_telephone),
         nom_complet: formData.nom_complet.trim(),
         nom_pharmacie: formData.nom_pharmacie.trim(),
         ville: formData.ville.trim(),
+        adresse: formData.adresse.trim(),
+        heure_debut: formData.heure_debut,
+        heure_fin: formData.heure_fin,
+        jours_service: formData.jours_service,
         telephone: formatPhone(formData.telephone),
         type_pharmacie: formData.type_pharmacie,
         plan: formData.plan,
         plan_name: formData.plan_name,
-        pays: formData.pays
+        subscription_months: formData.subscription_months,
+        pays: formData.pays,
+        manager_nom_complet: formData.manager_nom_complet.trim(),
+        manager_email: formData.manager_email.toLowerCase().trim(),
+        manager_telephone: formatPhone(formData.manager_telephone),
+        manager_password: formData.manager_password,
+        manager_confirm_password: formData.manager_confirm_password,
+        branch_name: formData.branch_name.trim(),
+        branch_address: formData.adresse.trim(),
+        branch_city: formData.ville.trim(),
+        branch_heure_debut: formData.branch_heure_debut,
+        branch_heure_fin: formData.branch_heure_fin,
+        branch_jours_service: formData.branch_jours_service
       };
 
-      // Appel API d'inscription
       await authService.register(submissionData);
-      
-      // Stocker les identifiants pour affichage
-      setUserCredentials({
-        email: formData.email,
-        password: formData.password
-      });
-      
-      setRegistrationSuccess(true);
-      
-      // Redirection automatique après 5 secondes
-      setTimeout(() => {
-        navigate('/login', { 
-          state: { 
-            registrationSuccess: true,
-            email: formData.email 
-          }
-        });
-      }, 5000);
+      // Connexion immédiate afin de réaliser les étapes paiement et catalogue.
+      const loginResponse = await authService.login({ email: formData.email, password: formData.password });
+      if (!loginResponse.access_token) throw new Error('Compte créé, mais connexion automatique impossible. Connectez-vous manuellement.');
+      // Conserver le token temporairement pour les appels API des étapes 5 et 6,
+      // sans déclencher la redirection globale avant la fin de l'inscription.
+      setPendingSession(loginResponse);
+      localStorage.setItem('access_token', loginResponse.access_token);
+      if (loginResponse.refresh_token) localStorage.setItem('refresh_token', loginResponse.refresh_token);
+      setStep(5);
       
     } catch (error: any) {
       const errorData = error.response?.data?.detail;
@@ -557,9 +571,11 @@ export default function Register(): React.ReactElement {
         setConflict(errorData);
         
         if (errorData.error === 'pharmacy_name_exists' || errorData.error === 'phone_already_used') {
-          setStep(2);
-        } else if (errorData.error === 'email_already_used') {
           setStep(1);
+        } else if (errorData.error === 'manager_email_already_used') {
+          setStep(4);
+        } else if (errorData.error === 'email_already_used') {
+          setStep(2);
         } else if (errorData.error === 'tenant_creation_failed' || 
                    errorData.error === 'admin_creation_failed' ||
                    errorData.error === 'pharmacy_creation_failed' ||
@@ -577,6 +593,13 @@ export default function Register(): React.ReactElement {
     } finally {
       setLoading(false);
     }
+  };
+
+  const finishRegistration = (destination: '/dashboard' | '/stock') => {
+    if (pendingSession) {
+      setAuth(pendingSession.user, pendingSession.access_token, pendingSession.refresh_token);
+    }
+    navigate(destination);
   };
 
   const handleSuggestionClick = useCallback((suggestion: string): void => {
@@ -629,88 +652,12 @@ export default function Register(): React.ReactElement {
     );
   };
 
-  // Écran de confirmation post-inscription
-  if (registrationSuccess) {
-    return (
-      <div className="min-h-screen bg-linear-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="bg-linear-to-br from-green-500 to-emerald-600 p-8 text-white text-center">
-            <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
-              <CheckCircle2 className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-bold mb-2">Inscription réussie !</h2>
-            <p className="text-green-100">Votre compte a été créé avec succès</p>
-          </div>
-          
-          <div className="p-8">
-            <div className="bg-blue-50 rounded-xl p-4 mb-6">
-              <h3 className="font-bold text-blue-900 mb-3 flex items-center gap-2">
-                <Mail className="w-4 h-4" />
-                Vos identifiants de connexion
-              </h3>
-              <div className="space-y-2">
-                <div className="bg-white rounded-lg p-3 border border-blue-100">
-                  <p className="text-xs text-slate-500 mb-1">Email</p>
-                  <p className="font-mono text-sm font-bold text-blue-700 break-all">{userCredentials?.email}</p>
-                </div>
-                <div className="bg-white rounded-lg p-3 border border-blue-100">
-                  <p className="text-xs text-slate-500 mb-1">Mot de passe</p>
-                  <p className="font-mono text-sm font-bold text-blue-700">••••••••</p>
-                </div>
-              </div>
-              <p className="text-xs text-blue-600 mt-3 flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" />
-                Conservez ces identifiants précieusement
-              </p>
-            </div>
-
-            <div className="bg-linear-to-r from-orange-50 to-amber-50 rounded-xl p-4 mb-6 border border-orange-100">
-              <div className="flex items-start gap-3">
-                <Gift className="w-5 h-5 text-orange-500 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-orange-800 text-sm">Période d'essai active</p>
-                  <p className="text-xs text-orange-700 mt-1">
-                    Vous bénéficiez de {TRIAL_DAYS} jours d'essai gratuit jusqu'au {trialEndDate}
-                  </p>
-                  <p className="text-xs text-orange-600 mt-2 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" />
-                    Un SMS de bienvenue vous sera envoyé lors de votre première connexion
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => navigate('/login', { 
-                  state: { 
-                    registrationSuccess: true,
-                    email: userCredentials?.email 
-                  }
-                })}
-                className="w-full bg-linear-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-200"
-              >
-                <LogIn className="w-4 h-4" />
-                Se connecter maintenant
-              </button>
-              
-              <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-2">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Redirection automatique dans quelques secondes...
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-linear-to-br from-blue-50 via-indigo-50 to-purple-50 flex flex-col items-center justify-center p-4 font-sans">
       <div className="max-w-5xl w-full grid md:grid-cols-12 bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
         
-        {/* Sidebar avec offre d'essai */}
+        {/* Sidebar avec offres d’abonnement */}
         <div className="md:col-span-4 bg-linear-to-br from-blue-600 to-indigo-700 p-8 text-white flex flex-col justify-between relative overflow-hidden">
           <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -mr-20 -mt-20"></div>
           <div className="absolute bottom-0 left-0 w-40 h-40 bg-white/10 rounded-full -ml-20 -mb-20"></div>
@@ -728,20 +675,23 @@ export default function Register(): React.ReactElement {
                 </div>
                 <div>
                   <p className="font-black text-sm uppercase tracking-wider">Offre Spéciale</p>
-                  <p className="text-xl font-black">{TRIAL_DAYS} JOURS GRATUITS</p>
+                  <p className="text-xl font-black">INSCRIPTION GRATUITE</p>
                 </div>
               </div>
               <div className="mt-2 text-xs opacity-90 flex items-center gap-1">
                 <Clock className="w-3 h-3" />
-                <span>Valable jusqu'au {trialEndDate}</span>
+                <span>Inscription gratuite • Abonnement payé séparément</span>
               </div>
             </div>
 
             <div className="space-y-6 relative z-10">
               {[
-                { s: 1, t: "Compte Admin", d: "Vos accès personnels", icon: User },
-                { s: 2, t: "Pharmacie", d: "Détails de l'établissement", icon: Building2 },
-                { s: 3, t: "Plan & Essai", d: `${TRIAL_DAYS} jours gratuits`, icon: Gift }
+                { s: 1, t: "Pharmacie", d: "Établissement et horaires", icon: Building2 },
+                { s: 2, t: "Administrateur", d: "Vos accès personnels", icon: User },
+                { s: 3, t: "Abonnement", d: "Offre et durée en USD", icon: Gift },
+                { s: 4, t: "Succursale et gérant", d: "Responsable de la succursale", icon: Store },
+                { s: 5, t: "Paiement", d: "Activation de l'abonnement", icon: ShieldCheck },
+                { s: 6, t: "Produits", d: "Catégories et catalogue", icon: Package }
               ].map((item) => {
                 const Icon = item.icon;
                 const isActive = step === item.s;
@@ -769,10 +719,10 @@ export default function Register(): React.ReactElement {
 
             <div className="mt-8 space-y-3">
               {[
-                'Aucun paiement requis',
-                'Accès à toutes les fonctionnalités',
-                'Support prioritaire inclus',
-                'Annulation à tout moment'
+                'Création du compte gratuite',
+                'Un abonnement par succursale',
+                'Un mois bonus selon la durée',
+                'Aucun essai gratuit'
               ].map((avantage, idx) => (
                 <div key={idx} className="flex items-center gap-2 text-xs text-blue-100">
                   <BadgeCheck className="w-4 h-4 text-yellow-400" />
@@ -784,7 +734,7 @@ export default function Register(): React.ReactElement {
 
           <div className="mt-6 text-xs text-blue-100 font-medium leading-relaxed bg-white/10 p-3 rounded-xl backdrop-blur-sm">
             <ShieldCheck className="inline mr-2 mb-1" size={14} />
-            Sécurité bancaire. Données chiffrées. Aucune carte requise pour l'essai.
+            Sécurité bancaire. Données chiffrées. Paiement sécurisé de l’abonnement.
           </div>
         </div>
 
@@ -792,8 +742,8 @@ export default function Register(): React.ReactElement {
         <div className="md:col-span-8 p-8 md:p-12">
           <form onSubmit={handleSubmit} className="space-y-6">
             
-            {/* ÉTAPE 1 : ADMIN */}
-            {step === 1 && (
+            {/* ÉTAPE 2 : ADMIN */}
+            {step === 2 && (
               <div className="animate-in fade-in slide-in-from-right-4 duration-300">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="bg-blue-100 p-2 rounded-xl">
@@ -853,6 +803,10 @@ export default function Register(): React.ReactElement {
                     />
                   </div>
                   
+                  <div className="relative group">
+                    <Phone className="absolute left-3 top-3 text-slate-400" size={18} />
+                    <input required type="tel" placeholder="Téléphone de l'administrateur" className="w-full rounded-xl border border-slate-200 py-3 pl-10 pr-4 outline-none focus:ring-2 focus:ring-blue-500" value={formData.admin_telephone} onChange={e => updateFormField('admin_telephone', e.target.value)} />
+                  </div>
                   <div>
                     <div className="relative group">
                       <Lock className="absolute left-3 top-3 text-slate-400 group-focus-within:text-blue-500 transition-colors" size={18} />
@@ -941,8 +895,8 @@ export default function Register(): React.ReactElement {
               </div>
             )}
 
-            {/* ÉTAPE 2 : PHARMACIE */}
-            {step === 2 && (
+            {/* ÉTAPE 1 : PHARMACIE */}
+            {step === 1 && (
               <div className="animate-in fade-in slide-in-from-right-4 duration-300">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="bg-blue-100 p-2 rounded-xl">
@@ -1055,11 +1009,51 @@ export default function Register(): React.ReactElement {
                       />
                     </div>
                   </div>
+                  <div className="mt-4">
+                    <label className="mb-1 block text-sm font-semibold text-slate-700">Adresse complète</label>
+                    <input
+                      required
+                      value={formData.adresse}
+                      onChange={(e) => updateFormField('adresse', e.target.value)}
+                      placeholder="Rue, numéro, quartier..."
+                      className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="mb-1 block text-sm font-semibold text-slate-700">Heure de début</label>
+                      <input type="time" value={formData.heure_debut} onChange={(e) => updateFormField('heure_debut', e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-semibold text-slate-700">Heure de fin</label>
+                      <input type="time" value={formData.heure_fin} onChange={(e) => updateFormField('heure_fin', e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-3" />
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    <label className="mb-2 block text-sm font-semibold text-slate-700">Jours de service</label>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        ['monday','Lundi'],['tuesday','Mardi'],['wednesday','Mercredi'],['thursday','Jeudi'],
+                        ['friday','Vendredi'],['saturday','Samedi'],['sunday','Dimanche']
+                      ].map(([day,label]) => (
+                        <label key={day} className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={formData.jours_service.includes(day)}
+                            onChange={(e) => updateFormField('jours_service', e.target.checked
+                              ? [...formData.jours_service, day]
+                              : formData.jours_service.filter((value) => value !== day))}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* ÉTAPE 3 : PLAN AVEC ESSAI GRATUIT */}
+            {/* ÉTAPE 3 : OFFRE D’ABONNEMENT */}
             {step === 3 && (
               <div className="animate-in fade-in slide-in-from-right-4 duration-300">
                 <div className="bg-linear-to-r from-green-500 to-emerald-600 text-white p-6 rounded-2xl mb-8 shadow-lg">
@@ -1071,26 +1065,46 @@ export default function Register(): React.ReactElement {
                       <div>
                         <h3 className="text-xl font-black flex items-center gap-2">
                           <Sparkles className="w-5 h-5" />
-                          {TRIAL_DAYS} JOURS D'ESSAI GRATUIT
+                          INSCRIPTION GRATUITE
                           <Sparkles className="w-5 h-5" />
                         </h3>
                         <p className="text-sm opacity-90 flex items-center gap-2">
                           <Calendar className="w-4 h-4" />
-                          Valable jusqu'au {trialEndDate} • Aucune carte bancaire requise
+                          La création du compte est gratuite. L’abonnement choisi est payable séparément.
                         </p>
                       </div>
                     </div>
                     <div className="bg-white/20 px-4 py-2 rounded-full text-sm font-bold">
-                      Économisez 100%
+                      Aucun frais d’inscription
                     </div>
                   </div>
                 </div>
 
                 <h2 className="text-2xl font-bold text-slate-800 mb-2">Choisissez votre plan</h2>
                 <p className="text-sm text-slate-500 mb-6">
-                  Testez gratuitement pendant {TRIAL_DAYS} jours. Changez de plan à tout moment.
+                  Choisissez votre offre. Le paiement initial couvre 3 mois et ajoute 1 mois bonus.
                 </p>
                 
+                <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50 p-4">
+                  <p className="mb-3 text-sm font-semibold text-slate-700">Durée du premier abonnement</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[3, 6, 12, 36].map((months) => (
+                      <button
+                        key={months}
+                        type="button"
+                        onClick={() => updateFormField('subscription_months', months)}
+                        className={`rounded-lg border px-3 py-2 text-sm font-semibold ${
+                          formData.subscription_months === months
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-slate-200 bg-white text-slate-700'
+                        }`}
+                      >
+                        {months === 12 ? '1 an' : months === 36 ? '3 ans' : `${months} mois`}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-xs text-slate-600">Tarif en USD. Un mois bonus est ajouté à cette première activation.</p>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {PLANS.map(plan => {
                     const Icon = plan.icon;
@@ -1133,6 +1147,12 @@ export default function Register(): React.ReactElement {
                             <p className="text-xl font-black text-slate-900">
                               {plan.price}<span className="text-[10px] text-slate-400 font-normal">/mois</span>
                             </p>
+                            <p className="mt-1 text-xs font-semibold text-blue-700">
+                              Total : {(Number.parseFloat(plan.price) * formData.subscription_months).toFixed(2)} USD
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              {formData.subscription_months} mois payés + 1 mois bonus
+                            </p>
                           </div>
                         </div>
                         
@@ -1148,7 +1168,7 @@ export default function Register(): React.ReactElement {
                         <div className="mt-auto pt-3 border-t border-dashed border-slate-200">
                           <div className="flex items-center justify-center gap-1 text-[10px] font-medium text-green-600 bg-green-50 py-2 rounded-lg">
                             <Gift size={12} />
-                            <span>Essai gratuit {TRIAL_DAYS} jours inclus</span>
+                            <span>Abonnement sans période d'essai</span>
                           </div>
                         </div>
                       </div>
@@ -1163,13 +1183,13 @@ export default function Register(): React.ReactElement {
                     </div>
                     <div>
                       <p className="text-sm font-bold text-blue-900 mb-1">
-                        Votre essai gratuit de {TRIAL_DAYS} jours
+                        Votre inscription est gratuite
                       </p>
                       <p className="text-xs text-blue-700">
-                        • Aucun paiement maintenant • Accès complet à toutes les fonctionnalités du plan choisi
+                        • Aucun frais de création de compte • Abonnement réglé séparément
                       </p>
                       <p className="text-xs text-blue-700 mt-1">
-                        • Rappel 3 jours avant la fin • Passage en paiement automatique si vous continuez
+                        • Un mois bonus est ajouté à la durée payée • Aucun essai gratuit
                       </p>
                     </div>
                   </div>
@@ -1190,8 +1210,61 @@ export default function Register(): React.ReactElement {
               </div>
             )}
             
+            {step === 4 && (
+              <div className="animate-in fade-in slide-in-from-right-4 duration-300 space-y-5">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="bg-blue-100 p-2 rounded-xl"><Store className="text-blue-600" size={24} /></div>
+                  <div><h2 className="text-2xl font-bold text-slate-800">Première succursale et son gérant</h2><p className="text-sm text-slate-500">Le gérant est un compte distinct de l'administrateur.</p></div>
+                </div>
+                {conflict?.error === 'manager_email_already_used' && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{conflict.message} {conflict.suggestion}</p>}
+                <label className="block text-sm font-semibold text-slate-700">Nom de la succursale
+                  <input required className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3" value={formData.branch_name} onChange={e => updateFormField('branch_name', e.target.value)} />
+                </label>
+                <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <h3 className="font-bold text-slate-800">Compte du gérant</h3>
+                  <input required placeholder="Nom complet du gérant" className="w-full rounded-xl border border-slate-200 px-4 py-3" value={formData.manager_nom_complet} onChange={e => updateFormField('manager_nom_complet', e.target.value)} />
+                  <input required type="email" placeholder="Email du gérant" className="w-full rounded-xl border border-slate-200 px-4 py-3" value={formData.manager_email} onChange={e => updateFormField('manager_email', e.target.value)} />
+                  <input required placeholder="Téléphone du gérant" className="w-full rounded-xl border border-slate-200 px-4 py-3" value={formData.manager_telephone} onChange={e => updateFormField('manager_telephone', e.target.value)} />
+                  <input required type="password" placeholder="Mot de passe (8 caractères, majuscule, chiffre)" className="w-full rounded-xl border border-slate-200 px-4 py-3" value={formData.manager_password} onChange={e => updateFormField('manager_password', e.target.value)} />
+                  <input required type="password" placeholder="Confirmer le mot de passe" className="w-full rounded-xl border border-slate-200 px-4 py-3" value={formData.manager_confirm_password} onChange={e => updateFormField('manager_confirm_password', e.target.value)} />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-sm font-semibold text-slate-700">Heure de début<input type="time" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-3" value={formData.branch_heure_debut} onChange={e => updateFormField('branch_heure_debut', e.target.value)} /></label>
+                  <label className="text-sm font-semibold text-slate-700">Heure de fin<input type="time" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-3" value={formData.branch_heure_fin} onChange={e => updateFormField('branch_heure_fin', e.target.value)} /></label>
+                </div>
+                <div><p className="mb-2 text-sm font-semibold text-slate-700">Jours de service de la succursale</p><div className="grid grid-cols-2 sm:grid-cols-4 gap-2">{[['monday','Lundi'],['tuesday','Mardi'],['wednesday','Mercredi'],['thursday','Jeudi'],['friday','Vendredi'],['saturday','Samedi'],['sunday','Dimanche']].map(([day,label]) => <label key={day} className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm"><input type="checkbox" checked={formData.branch_jours_service.includes(day)} onChange={e => updateFormField('branch_jours_service', e.target.checked ? [...formData.branch_jours_service, day] : formData.branch_jours_service.filter(v => v !== day))}/>{label}</label>)}</div></div>
+              </div>
+            )}
+
+            {step === 5 && (
+              <div className="animate-in fade-in slide-in-from-right-4 duration-300 space-y-5">
+                <div className="flex items-center gap-3"><div className="rounded-xl bg-blue-100 p-2"><ShieldCheck className="text-blue-600" size={24}/></div><div><h2 className="text-2xl font-bold text-slate-800">Paiement de l'abonnement</h2><p className="text-sm text-slate-500">Votre inscription est gratuite. L'activation intervient après vérification du paiement.</p></div></div>
+                <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
+                  <p className="text-sm text-slate-600">Montant à payer</p>
+                  <p className="text-3xl font-black text-blue-800">{(Number.parseFloat(PLANS.find(p => p.id === formData.plan)?.price || '0') * formData.subscription_months).toFixed(2)} USD</p>
+                  <p className="text-xs text-slate-600">{formData.subscription_months} mois payés + 1 mois bonus</p>
+                </div>
+                {paymentSubmitted ? <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900"><strong>Demande enregistrée.</strong> Le paiement est en attente de vérification. Vous pouvez préparer votre catalogue de produits.</div> : <>
+                  <label className="block text-sm font-semibold text-slate-700">Mode de paiement<select className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}><option value="mobile_money">Mobile Money</option><option value="bank_transfer">Virement bancaire</option><option value="cash">Espèces / agence</option><option value="visa">Carte Visa</option></select></label>
+                  <label className="block text-sm font-semibold text-slate-700">Référence de paiement (si disponible)<input className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3" value={paymentReference} onChange={e => setPaymentReference(e.target.value)} placeholder="Référence de transaction" /></label>
+                  <p className="text-xs text-slate-500">Ne transmettez jamais votre mot de passe. Une référence ne constitue pas une preuve de paiement : le service doit confirmer la transaction.</p>
+                </>}
+              </div>
+            )}
+
+            {step === 6 && (
+              <div className="animate-in fade-in slide-in-from-right-4 duration-300 space-y-5">
+                <div className="flex items-center gap-3"><div className="rounded-xl bg-blue-100 p-2"><Package className="text-blue-600" size={24}/></div><div><h2 className="text-2xl font-bold text-slate-800">Préparer votre catalogue</h2><p className="text-sm text-slate-500">Créez vos catégories avant d'enregistrer les produits.</p></div></div>
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">Chaque nouveau produit doit être rattaché à une catégorie. Les applications Flutter historiques conservent leur compatibilité avec l'ancien champ texte de catégorie.</div>
+                {paymentSubmitted && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Votre demande de paiement a été enregistrée et attend la vérification du SuperAdmin.</div>}
+                <div className="flex gap-2"><input value={categoryName} onChange={e => setCategoryName(e.target.value)} placeholder="Ex. Médicaments, Parapharmacie..." className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3"/><button type="button" disabled={!categoryName.trim() || categorySaving} onClick={async () => { setCategorySaving(true); try { const response = await api.post('/categories/', { name: categoryName.trim(), is_active: true }); setCreatedCategories(prev => [...prev, response.data.name || categoryName.trim()]); setCategoryName(''); } catch (err: any) { alert(err.response?.data?.detail || 'Impossible de créer cette catégorie.'); } finally { setCategorySaving(false); } }} className="rounded-xl bg-blue-600 px-4 py-3 font-bold text-white disabled:opacity-50">{categorySaving ? '...' : 'Créer'}</button></div>
+                {createdCategories.length > 0 && <ul className="space-y-2">{createdCategories.map(name => <li key={name} className="flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800"><CheckCircle2 size={16}/>{name}</li>)}</ul>}
+                <div className="rounded-xl border border-slate-200 p-4"><p className="font-semibold text-slate-800">Vous pourrez ensuite :</p><ul className="mt-2 list-disc pl-5 text-sm text-slate-600"><li>Importer un fichier de produits depuis le module Stock</li><li>Enregistrer les produits un par un</li><li>Associer chaque produit à une catégorie existante</li></ul></div>
+              </div>
+            )}
+
             <div className="pt-6 flex items-center justify-between border-t border-slate-100">
-              {step > 1 && (
+              {step > 1 && step <= 4 && (
                 <button 
                   type="button" 
                   onClick={() => setStep(step - 1)} 
@@ -1203,14 +1276,15 @@ export default function Register(): React.ReactElement {
                 </button>
               )}
               
-              {step < 3 ? (
+              {step < 4 ? (
                 <button 
                   type="button"
                   onClick={handleNextStep}
                   disabled={
                     loading || 
                     (step === 1 && !isStep1Valid()) ||
-                    (step === 2 && !isStep2Valid())
+                    (step === 2 && !isStep2Valid()) ||
+                    (step === 3 && !isStep3Valid())
                   }
                   className={`bg-linear-to-r from-blue-600 to-indigo-600 text-white px-8 py-3 rounded-xl font-bold flex items-center gap-2 hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 disabled:cursor-not-allowed ${
                     step === 1 ? 'ml-auto' : ''
@@ -1219,25 +1293,18 @@ export default function Register(): React.ReactElement {
                   Continuer
                   <ArrowRight size={18} />
                 </button>
-              ) : (
-                <button 
-                  type="submit" 
-                  disabled={loading || !isStep3Valid()}
-                  className="bg-linear-to-r from-blue-600 to-indigo-600 text-white px-8 py-3 rounded-xl font-bold flex items-center gap-2 hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-200 disabled:opacity-50 disabled:cursor-not-allowed ml-auto"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Création en cours...
-                    </>
-                  ) : (
-                    <>
-                      <Gift size={18} />
-                      Créer mon compte
-                    </>
-                  )}
+              ) : step === 4 ? (
+                <button type="submit" disabled={loading || !isStep4Valid()} className="bg-linear-to-r from-blue-600 to-indigo-600 text-white px-8 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg disabled:opacity-50 ml-auto">
+                  {loading ? <><Loader2 className="w-4 h-4 animate-spin"/>Création...</> : <>Créer le compte et continuer<ArrowRight size={18}/></>}
                 </button>
-              )}
+              ) : step === 5 ? (
+                <button type="button" onClick={async () => { if (paymentSubmitted) { setStep(6); return; } setLoading(true); try { await authService.createSubscriptionPayment({ plan: formData.plan, billing_period: ({3:'quarterly',6:'semiannual',12:'yearly',36:'triennial'} as Record<number,string>)[formData.subscription_months], months: formData.subscription_months, payment_method: paymentMethod, amount: Number.parseFloat(PLANS.find(p => p.id === formData.plan)?.price || '0') * formData.subscription_months, reference: paymentReference || undefined }); setPaymentSubmitted(true); setStep(6); } catch (err: any) { alert(err.response?.data?.detail || 'Impossible d’enregistrer la demande de paiement.'); } finally { setLoading(false); } }} disabled={loading} className="bg-linear-to-r from-blue-600 to-indigo-600 text-white px-8 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg disabled:opacity-50 ml-auto">{loading ? 'Enregistrement...' : 'Déclarer le paiement'}<ArrowRight size={18}/></button>
+              ) : step === 6 ? (
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  <button type="button" onClick={() => finishRegistration('/dashboard')} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600">Terminer sans importer</button>
+                  <button type="button" onClick={() => finishRegistration('/stock')} className="bg-linear-to-r from-blue-600 to-indigo-600 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg">Importer / ajouter des produits<ArrowRight size={18}/></button>
+                </div>
+              ) : null}
             </div>
           </form>
         </div>

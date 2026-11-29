@@ -10,11 +10,8 @@ import {
   UserPlus,
   ArrowLeft,
   Send,
-  KeyRound,
-  Shield,
   Eye,
   EyeOff,
-  X,
   Sparkles,
   ArrowRight,
   CheckCircle2,
@@ -32,12 +29,6 @@ export default function Login() {
   
   // ✅ Plus de useAuthRedirect - la redirection est gérée par useUnifiedRouting dans App.tsx
   
-  // Modal Super Admin
-  const [showSuperAdminModal, setShowSuperAdminModal] = useState(false);
-  const [superAdminKey, setSuperAdminKey] = useState('');
-  const [superAdminKeyError, setSuperAdminKeyError] = useState('');
-  const [isKeyVerifying, setIsKeyVerifying] = useState(false);
-
   // Auth state
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
@@ -63,45 +54,6 @@ export default function Login() {
       localStorage.setItem('refresh_token', refreshToken);
     }
     console.log('🔐 Authentification stockée');
-  };
-
-  const handleSuperAdminAccess = async () => {
-    if (!superAdminKey.trim()) {
-      setSuperAdminKeyError('Veuillez entrer la clé d\'accès');
-      return;
-    }
-    
-    if (superAdminKey.length !== 25) {
-      setSuperAdminKeyError('La clé doit contenir exactement 25 caractères');
-      return;
-    }
-    
-    try {
-      setIsKeyVerifying(true);
-      setSuperAdminKeyError('');
-      
-      const response = await api.post('/auth/super-admin/verify-key', {
-        key: superAdminKey
-      });
-      
-      if (response.data.valid) {
-        sessionStorage.setItem('super_admin_temp_key', superAdminKey);
-        sessionStorage.setItem('super_admin_access_time', Date.now().toString());
-        
-        setShowSuperAdminModal(false);
-        setSuperAdminKey('');
-        
-        // ✅ Redirection directe vers la page d'accueil super admin
-        window.location.href = '/superadmin-welcome';
-      } else {
-        setSuperAdminKeyError('Clé d\'accès invalide');
-      }
-    } catch (error: any) {
-      console.error('Erreur vérification clé:', error);
-      setSuperAdminKeyError('Erreur de vérification');
-    } finally {
-      setIsKeyVerifying(false);
-    }
   };
 
   /**
@@ -226,79 +178,6 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-linear-to-br from-blue-50 via-white to-indigo-50 flex items-center justify-center p-4 relative">
-      {/* Bouton Super Admin */}
-      <div className="fixed bottom-6 right-6 z-40">
-        <button
-          onClick={() => setShowSuperAdminModal(true)}
-          className="group relative w-14 h-14 bg-linear-to-br from-gray-800 to-gray-900 hover:from-red-600 hover:to-red-700 rounded-full flex items-center justify-center shadow-2xl shadow-gray-900/30 hover:shadow-red-500/50 transition-all duration-300 hover:scale-110"
-          title="Accès Super Admin"
-        >
-          <Shield size={24} className="text-white drop-shadow-lg" />
-        </button>
-      </div>
-
-      {/* Modal Super Admin */}
-      {showSuperAdminModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-            <div className="p-6 border-b border-gray-100 bg-linear-to-r from-gray-800 to-gray-900">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-12 w-12 bg-linear-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center">
-                    <Shield className="text-white" size={24} />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-bold text-white">Accès Super Admin</h2>
-                    <p className="text-sm text-gray-300">Zone réservée</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowSuperAdminModal(false)}
-                  className="text-gray-400 hover:text-white"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-6">
-              <p className="text-sm text-gray-600 mb-4">
-                Veuillez entrer la clé d'accès (25 caractères).
-              </p>
-              
-              <div className="mb-4">
-                <input
-                  type="password"
-                  value={superAdminKey}
-                  onChange={(e) => {
-                    setSuperAdminKey(e.target.value.toUpperCase());
-                    setSuperAdminKeyError('');
-                  }}
-                  maxLength={25}
-                  className={`w-full px-4 py-3 border rounded-xl text-center font-mono tracking-wider ${
-                    superAdminKeyError ? 'border-red-500 bg-red-50' : 'border-gray-200'
-                  }`}
-                  placeholder="•••••••••••••••••••••••••"
-                  autoFocus
-                />
-                {superAdminKeyError && (
-                  <p className="mt-1 text-xs text-red-500">{superAdminKeyError}</p>
-                )}
-                <p className="mt-1 text-xs text-gray-400">{superAdminKey.length}/25</p>
-              </div>
-
-              <button
-                onClick={handleSuperAdminAccess}
-                disabled={isKeyVerifying || superAdminKey.length !== 25}
-                className="w-full py-3 bg-red-500 text-white font-bold rounded-xl hover:bg-red-600 disabled:opacity-50"
-              >
-                {isKeyVerifying ? <Loader2 className="animate-spin mx-auto" /> : 'Accéder'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Formulaire principal */}
       <div className="w-full max-w-5xl grid lg:grid-cols-5 bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
         {/* Panneau d'accueil (visible sur grand écran) */}

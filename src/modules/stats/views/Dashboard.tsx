@@ -228,7 +228,7 @@ const Dashboard: React.FC = () => {
       return;
     }
     if (typeof isSuperAdmin === 'function' && isSuperAdmin()) {
-      navigate('/super-admin', { replace: true });
+      navigate('/login', { replace: true });
     }
   }, [isAuthenticated, isSuperAdmin, navigate]);
 
