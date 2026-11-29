@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Edit2, Save, X, Package, Upload, Download } from 'lucide-react';
 import { format } from '@/utils/date';
 import { inventoryService } from '@/services/inventoryService';
-import { usePharmacyConfig } from '@/hooks/usePharmacyConfig';
+import { formatMoney } from '@/modules/formatters';
 import type { Product, ProductCreate, Category } from '@/types/inventory.types';
 
 interface InitialStockViewProps {
@@ -19,6 +19,7 @@ interface InitialStockItem {
   quantity: number;
   purchase_price: number;
   selling_price: number;
+  currency?: string;
   expiry_date?: string;
   batch_number?: string;
   location?: string;
@@ -33,7 +34,6 @@ const getCategoryName = (category: string | Category | undefined): string => {
 
 export default function InitialStockView({ pharmacyId, branchId }: InitialStockViewProps) {
   const queryClient = useQueryClient();
-  const { formatPrice } = usePharmacyConfig(pharmacyId);
   const [searchQuery, setSearchQuery] = useState('');
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<InitialStockItem>>({});
@@ -70,6 +70,7 @@ export default function InitialStockView({ pharmacyId, branchId }: InitialStockV
         quantity: item.quantity,
         purchase_price: item.purchase_price,
         selling_price: item.selling_price,
+        currency: item.currency,
         expiry_date: item.expiry_date,
         batch_number: item.batch_number,
         location: item.location,
@@ -302,7 +303,7 @@ export default function InitialStockView({ pharmacyId, branchId }: InitialStockV
                       className="w-24 px-2 py-1 border border-slate-200 rounded text-right"
                     />
                   ) : (
-                    formatPrice(product.purchase_price)
+                    formatMoney(product.purchase_price, product.currency)
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
@@ -315,7 +316,7 @@ export default function InitialStockView({ pharmacyId, branchId }: InitialStockV
                       className="w-24 px-2 py-1 border border-slate-200 rounded text-right"
                     />
                   ) : (
-                    formatPrice(product.selling_price)
+                    formatMoney(product.selling_price, product.currency)
                   )}
                 </td>
                 <td className="px-4 py-3">
@@ -524,7 +525,7 @@ export default function InitialStockView({ pharmacyId, branchId }: InitialStockV
                             <td className="px-3 py-2">{item.product_name}</td>
                             <td className="px-3 py-2">{item.product_code}</td>
                             <td className="px-3 py-2 text-right">{item.quantity}</td>
-                            <td className="px-3 py-2 text-right">{formatPrice(item.selling_price)}</td>
+                            <td className="px-3 py-2 text-right">{formatMoney(item.selling_price, item.currency)}</td>
                           </tr>
                         ))}
                       </tbody>

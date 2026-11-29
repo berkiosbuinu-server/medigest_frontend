@@ -49,11 +49,12 @@ interface StaffMember {
   is_active: boolean;
 }
 
-type TabId = 'stock' | 'staff';
+type TabId = 'stock' | 'operations' | 'staff';
 type DangerAction = 'reset' | 'purge';
 
 const TABS: { id: TabId; label: string; icon: typeof Boxes }[] = [
   { id: 'stock', label: 'Maintenance de stock', icon: Boxes },
+  { id: 'operations', label: 'Réinitialisation des opérations', icon: RefreshCw },
   { id: 'staff', label: 'Gestion du personnel', icon: Users },
   // Ajouter ici de nouveaux onglets de contrôle technique (ex. caisse, synchronisation...)
 ];
@@ -291,6 +292,130 @@ function StockMaintenanceTab({ branch }: { branch: Branch }) {
   );
 }
 
+// ───────────────────────── Onglet : Réinitialisation des opérations ─────────────────────────
+interface OperationsSummary {
+  total_products: number;
+  total_units: number;
+  total_operations: number;
+  operations: PurgeImpactItem[];
+}
+type OperationsAction = 'preserve' | 'zero';
+
+function OperationsMaintenanceTab({ branch }: { branch: Branch }) {
+  const [summary, setSummary] = useState<OperationsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState<OperationsAction | null>(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const loadSummary = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get(`/technical-control/branches/${branch.id}/operations/summary`);
+      setSummary(data);
+    } catch (e: any) {
+      setSummary(null);
+      toast.error(extractError(e, 'Impossible de charger le résumé des opérations.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [branch.id]);
+
+  useEffect(() => { void loadSummary(); }, [loadSummary]);
+
+  const runReset = async () => {
+    if (!pending || typed.trim() !== branch.name.trim()) return;
+    setBusy(true);
+    try {
+      const { data } = await api.post(`/technical-control/branches/${branch.id}/operations/reset`, {
+        confirm_name: typed.trim(),
+        reset_stock: pending === 'zero',
+      });
+      const removed = nf(data.total_deleted ?? 0);
+      toast.success(pending === 'zero'
+        ? `${removed} opération(s) supprimée(s). Produits conservés et stock remis à zéro.`
+        : `${removed} opération(s) supprimée(s). Produits et quantités en stock conservés.`);
+      setPending(null);
+      setTyped('');
+      await loadSummary();
+    } catch (e: any) {
+      toast.error(extractError(e, 'La réinitialisation a échoué.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const isZero = pending === 'zero';
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          { label: 'Opérations à supprimer', value: summary?.total_operations },
+          { label: 'Produits conservés', value: summary?.total_products },
+          { label: 'Unités actuellement en stock', value: summary?.total_units },
+        ].map(item => (
+          <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{item.label}</p>
+            <p className="mt-1 text-2xl font-bold text-slate-900">{loading ? '…' : nf(item.value ?? 0)}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="rounded-2xl border border-amber-200 bg-white p-5">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700"><RefreshCw size={22} /></div>
+          <h3 className="text-lg font-bold text-slate-900">Réinitialiser toutes les opérations, sans écraser le stock et les produits</h3>
+          <p className="mt-2 text-sm text-slate-600">Supprime les ventes, retours, factures, paiements, dettes, dépenses, achats, transferts, mouvements et historiques opérationnels. Les produits et leurs quantités en stock restent intacts.</p>
+          <button onClick={() => { setTyped(''); setPending('preserve'); }} disabled={loading || !summary || summary.total_operations === 0}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 px-4 py-3 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50">
+            <RefreshCw size={17} /> Réinitialiser les opérations (conserver le stock)
+          </button>
+        </section>
+        <section className="rounded-2xl border border-red-200 bg-white p-5">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-red-100 text-red-700"><AlertTriangle size={22} /></div>
+          <h3 className="text-lg font-bold text-slate-900">Réinitialiser toutes les opérations et remettre le stock à zéro</h3>
+          <p className="mt-2 text-sm text-slate-600">Supprime les mêmes opérations, conserve les fiches produits et remet à <strong>0</strong> les quantités, quantités disponibles, réservées et les lots de stock.</p>
+          <button onClick={() => { setTyped(''); setPending('zero'); }} disabled={loading || !summary || (summary.total_operations === 0 && summary.total_units === 0)}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50">
+            <Trash2 size={17} /> Réinitialiser et remettre le stock à zéro
+          </button>
+        </section>
+      </div>
+
+      {summary && summary.operations.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h4 className="mb-3 font-bold text-slate-800">Aperçu des données qui seront supprimées</h4>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {summary.operations.map(item => <div key={item.table} className="flex justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"><span className="text-slate-600">{item.label}</span><strong>{nf(item.count)}</strong></div>)}
+          </div>
+        </section>
+      )}
+
+      {pending && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl">
+            <div className="border-b border-slate-100 p-5">
+              <h3 className="text-lg font-bold text-slate-900">{isZero ? 'Réinitialisation complète avec stock à zéro' : 'Réinitialisation des opérations'}</h3>
+              <p className="mt-1 text-sm text-slate-500">Branche : <strong>{branch.name}</strong></p>
+            </div>
+            <div className="space-y-3 p-5 text-sm text-slate-700">
+              <p>Cette action est <strong>irréversible</strong>. {isZero ? 'Les fiches produits seront conservées, mais toutes leurs quantités seront mises à zéro.' : 'Les fiches produits et leurs quantités actuelles seront conservées.'}</p>
+              <p>Pour confirmer, saisissez exactement le nom de la branche :</p>
+              <input autoFocus value={typed} onChange={e => setTyped(e.target.value)} disabled={busy} placeholder={branch.name} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 outline-none focus:border-red-500" />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 p-5">
+              <button onClick={() => { if (!busy) { setPending(null); setTyped(''); } }} disabled={busy} className="rounded-xl border px-4 py-2.5 text-sm font-semibold">Annuler</button>
+              <button onClick={() => void runReset()} disabled={busy || typed.trim() !== branch.name.trim()} className={`rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 ${isZero ? 'bg-red-600' : 'bg-amber-600'}`}>
+                {busy ? 'Réinitialisation…' : 'Confirmer la suppression'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ───────────────────────── Onglet : Gestion du personnel ─────────────────────────
 function StaffTab({ branch }: { branch: Branch }) {
   const [staff, setStaff] = useState<StaffMember[]>([]);
@@ -487,6 +612,7 @@ export default function ControlPage() {
             {branch && (
               <div key={`${branch.id}-${tab}`}>
                 {tab === 'stock' && <StockMaintenanceTab branch={branch} />}
+                {tab === 'operations' && <OperationsMaintenanceTab branch={branch} />}
                 {tab === 'staff' && <StaffTab branch={branch} />}
               </div>
             )}

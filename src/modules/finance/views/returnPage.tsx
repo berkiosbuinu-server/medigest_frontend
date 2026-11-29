@@ -48,6 +48,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import 'dayjs/locale/fr';
 
 import { format } from '@/utils/date';
+import { formatMoney } from '@/modules/formatters';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/api/client';
 import StatsCards from './StatsCards';
@@ -459,11 +460,11 @@ const ReturnPage: React.FC = () => {
                       <TableCell>{item.return.invoice_number || '-'}</TableCell>
                       <TableCell align="right">
                         <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
-                          {item.return.total_amount.toLocaleString('fr-FR')} FCFA
+                          {formatMoney(item.return.total_amount, item.return.currency)}
                         </Typography>
                         {item.return.refund_amount && (
                           <Typography variant="caption" color="success.main">
-                            Remboursé: {item.return.refund_amount.toLocaleString('fr-FR')} FCFA
+                            Remboursé: {formatMoney(item.return.refund_amount, item.return.currency)}
                           </Typography>
                         )}
                       </TableCell>
@@ -550,19 +551,19 @@ const ReturnPage: React.FC = () => {
                   <Box>
                     <Typography variant="caption" color="textSecondary">Sous-total</Typography>
                     <Typography variant="body1" sx={{ fontWeight: 'bold' }}>
-                      {selectedReturn.subtotal?.toLocaleString('fr-FR') || 0} FCFA
+                      {formatMoney(selectedReturn.subtotal, selectedReturn.currency)}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography variant="caption" color="textSecondary">Taxes</Typography>
                     <Typography variant="body1" sx={{ fontWeight: 'bold' }}>
-                      {selectedReturn.tax_amount?.toLocaleString('fr-FR') || 0} FCFA
+                      {formatMoney(selectedReturn.tax_amount, selectedReturn.currency)}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography variant="caption" color="textSecondary">Total</Typography>
                     <Typography variant="h6" color="primary.main">
-                      {selectedReturn.total_amount.toLocaleString('fr-FR')} FCFA
+                      {formatMoney(selectedReturn.total_amount, selectedReturn.currency)}
                     </Typography>
                   </Box>
                 </Box>
@@ -600,7 +601,7 @@ const ReturnPage: React.FC = () => {
                   Retour n°: {selectedReturn.return_number}
                 </Typography>
                 <Typography variant="body2" color="textSecondary" gutterBottom>
-                  Montant total: {selectedReturn.total_amount.toLocaleString('fr-FR')} FCFA
+                  Montant total: {formatMoney(selectedReturn.total_amount, selectedReturn.currency)}
                 </Typography>
                 <Divider sx={{ my: 2 }} />
                 

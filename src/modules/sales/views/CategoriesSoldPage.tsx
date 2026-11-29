@@ -16,6 +16,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import api from '@/api/client';
 import type { SaleResponse } from '@/services/saleService';
+import { formatMoney } from '@/modules/formatters';
 
 // Extension du type SaleItemResponse pour inclure category_id
 interface ExtendedSaleItem {
@@ -26,6 +27,7 @@ interface ExtendedSaleItem {
   product_code?: string;
   quantity: number;
   unit_price: number;
+  currency?: string;
   total?: number;
   category_id?: string; // Ajout de la propriété category_id
 }
@@ -34,6 +36,7 @@ interface CategoryStat {
   categoryId: string;
   categoryName: string;
   totalAmount: number;
+  currency: string;
   quantitySold: number;
   saleCount: number;
   percentage: number;
@@ -48,9 +51,7 @@ interface CategoryStat {
   }>;
 }
 
-const formatPrice = (price: number): string => {
-  return price.toFixed(2) + ' FC';
-};
+const formatPrice = (price: number, currency?: string): string => formatMoney(price, currency);
 
 const formatDate = (dateStr: string): string => {
   return new Date(dateStr).toLocaleDateString('fr-FR', {
@@ -166,13 +167,15 @@ export default function CategoriesSoldPage() {
   // Statistiques par catégorie
   const categoryStats = useMemo((): CategoryStat[] => {
     const categoryMap = new Map<string, CategoryStat>();
-    let totalAmountAll = 0;
+    const totalByCurrency = new Map<string, number>();
     
     // Agrégation par catégorie
     sales.forEach(sale => {
       if (sale.items && Array.isArray(sale.items)) {
         sale.items.forEach((item: ExtendedSaleItem) => {
           let categoryId = item.category_id || 'uncategorized';
+          const currency = item.currency || sale.currency || 'FC';
+          const categoryKey = `${categoryId}::${currency}`;
           let categoryName = 'Non catégorisé';
           
           // Chercher le nom de la catégorie dans la liste
@@ -183,11 +186,12 @@ export default function CategoriesSoldPage() {
             categoryName = 'Non catégorisé';
           }
           
-          if (!categoryMap.has(categoryId)) {
-            categoryMap.set(categoryId, {
-              categoryId,
+          if (!categoryMap.has(categoryKey)) {
+            categoryMap.set(categoryKey, {
+              categoryId: categoryKey,
               categoryName,
               totalAmount: 0,
+              currency,
               quantitySold: 0,
               saleCount: 0,
               percentage: 0,
@@ -196,15 +200,15 @@ export default function CategoriesSoldPage() {
             });
           }
           
-          const stats = categoryMap.get(categoryId)!;
+          const stats = categoryMap.get(categoryKey)!;
           const itemTotal = item.total || (item.unit_price * item.quantity);
           stats.totalAmount += itemTotal;
           stats.quantitySold += item.quantity;
           stats.saleCount++;
-          totalAmountAll += itemTotal;
+          totalByCurrency.set(currency, (totalByCurrency.get(currency) || 0) + itemTotal);
           
           // Agrégation par produit dans la catégorie
-          const productKey = item.product_id;
+          const productKey = `${item.product_id}::${currency}`;
           if (!stats.products.has(productKey)) {
             stats.products.set(productKey, {
               productId: item.product_id,
@@ -226,7 +230,8 @@ export default function CategoriesSoldPage() {
     // Calculer les pourcentages
     const result = Array.from(categoryMap.values());
     result.forEach(stats => {
-      stats.percentage = totalAmountAll > 0 ? (stats.totalAmount / totalAmountAll) * 100 : 0;
+      const currencyTotal = totalByCurrency.get(stats.currency) || 0;
+      stats.percentage = currencyTotal > 0 ? (stats.totalAmount / currencyTotal) * 100 : 0;
       
       // Pourcentages par produit dans la catégorie
       stats.products.forEach(product => {
@@ -543,7 +548,7 @@ export default function CategoriesSoldPage() {
                             </div>
                           </td>
                           <td className="px-4 py-4 text-right font-bold text-emerald-600">
-                            {formatPrice(category.totalAmount)}
+                            {formatPrice(category.totalAmount, category.currency)}
                           </td>
                           <td className="px-4 py-4 text-right text-slate-600">
                             {category.quantitySold}
@@ -618,7 +623,7 @@ export default function CategoriesSoldPage() {
                                     <td className="px-3 py-2 text-sm text-slate-700">{product.productName}</td>
                                     <td className="px-3 py-2 text-right text-xs text-slate-400">{product.productCode}</td>
                                     <td className="px-3 py-2 text-right text-sm text-slate-600">{product.quantity}</td>
-                                    <td className="px-3 py-2 text-right font-medium text-emerald-600">{formatPrice(product.amount)}</td>
+                                    <td className="px-3 py-2 text-right font-medium text-emerald-600">{formatPrice(product.amount, category.currency)}</td>
                                     <td className="px-3 py-2 text-right text-sm text-slate-500">{product.percentage.toFixed(1)}%</td>
                                   </tr>
                                 ))}
@@ -626,7 +631,7 @@ export default function CategoriesSoldPage() {
                               <tfoot>
                                 <tr className="bg-slate-100">
                                   <td colSpan={4} className="px-3 py-2 text-right font-bold text-slate-800">Total {category.categoryName}</td>
-                                  <td className="px-3 py-2 text-right font-bold text-emerald-600">{formatPrice(category.totalAmount)}</td>
+                                  <td className="px-3 py-2 text-right font-bold text-emerald-600">{formatPrice(category.totalAmount, category.currency)}</td>
                                 </tr>
                               </tfoot>
                             </table>
@@ -686,7 +691,7 @@ export default function CategoriesSoldPage() {
                         '#EC4899', '#06B6D4', '#84CC16', '#F97316', '#6366F1'
                       ][idx % 10],
                     }}
-                    title={`${cat.categoryName}: ${cat.percentage.toFixed(1)}% (${formatPrice(cat.totalAmount)})`}
+                    title={`${cat.categoryName}: ${cat.percentage.toFixed(1)}% (${formatPrice(cat.totalAmount, cat.currency)})`}
                   />
                 ))}
               </div>

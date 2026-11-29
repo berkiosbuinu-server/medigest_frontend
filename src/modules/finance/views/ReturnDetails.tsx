@@ -26,6 +26,7 @@ import {
   PlayArrow as ProcessIcon,
 } from '@mui/icons-material';
 import { format } from '@/utils/date';
+import { formatMoney } from '@/modules/formatters';
 
 
 interface ReturnDetailsProps {
@@ -149,7 +150,7 @@ const ReturnDetails: React.FC<ReturnDetailsProps> = ({
               Sous-total
             </Typography>
             <Typography variant="body1" sx={{ fontWeight: 'medium' }}>
-              {returnObj.subtotal?.toLocaleString('fr-FR') || 0} FCFA
+              {formatMoney(returnObj.subtotal, returnObj.currency)}
             </Typography>
           </Grid>
           <Grid item xs={4}>  {/* Changé de size à item xs */}
@@ -157,7 +158,7 @@ const ReturnDetails: React.FC<ReturnDetailsProps> = ({
               Taxes
             </Typography>
             <Typography variant="body1" sx={{ fontWeight: 'medium' }}>
-              {returnObj.tax_amount?.toLocaleString('fr-FR') || 0} FCFA
+              {formatMoney(returnObj.tax_amount, returnObj.currency)}
             </Typography>
           </Grid>
           <Grid item xs={4}>  {/* Changé de size à item xs */}
@@ -165,14 +166,14 @@ const ReturnDetails: React.FC<ReturnDetailsProps> = ({
               Total
             </Typography>
             <Typography variant="h6" color="primary.main">
-              {returnObj.total_amount?.toLocaleString('fr-FR') || 0} FCFA
+              {formatMoney(returnObj.total_amount, returnObj.currency)}
             </Typography>
           </Grid>
         </Grid>
         {returnObj.refund_amount && (
           <Box sx={{ mt: 2, pt: 1, borderTop: 1, borderColor: 'divider' }}>
             <Typography variant="caption" color="success.main">
-              Remboursé: {returnObj.refund_amount.toLocaleString('fr-FR')} FCFA
+              Remboursé: {formatMoney(returnObj.refund_amount, returnObj.currency)}
             </Typography>
           </Box>
         )}
@@ -206,11 +207,11 @@ const ReturnDetails: React.FC<ReturnDetailsProps> = ({
                 </TableCell>
                 <TableCell align="center">{item.quantity}</TableCell>
                 <TableCell align="right">
-                  {item.unit_price?.toLocaleString('fr-FR')} FCFA
+                  {formatMoney(item.unit_price, item.currency || returnObj.currency)}
                 </TableCell>
                 <TableCell align="right">
                   <Typography sx={{ fontWeight: 'medium' }}>
-                    {item.total?.toLocaleString('fr-FR')} FCFA
+                    {formatMoney(item.total, item.currency || returnObj.currency)}
                   </Typography>
                 </TableCell>
                 <TableCell>

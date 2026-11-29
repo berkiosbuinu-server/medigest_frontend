@@ -53,6 +53,7 @@ export interface SaleItemResponse {
   batch_number?: string;
   expiry_date?: string;
   created_at: string;
+  currency?: string;
 }
 
 export interface SaleResponse {
@@ -69,6 +70,7 @@ export interface SaleResponse {
   customer_phone?: string;
   created_by: string;
   seller_name: string;
+  currency?: string;
   payment_method: string;
   reference_payment?: string;
   payment_date?: string;

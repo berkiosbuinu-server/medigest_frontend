@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/useToast';
 import { useSaleStore, type LocalSale } from '@/store/saleStore';
 import { type SaleResponse } from '@/services/saleService';
 import { FacturePrinter } from './FacturePrinter';
+import { formatMoney } from '@/modules/formatters';
 
 // Types unifiés pour l'affichage
 interface InvoiceItem {
@@ -29,6 +30,7 @@ interface InvoiceItem {
   discount_percent?: number;
   discount_amount?: number;
   total?: number;
+  currency?: string;
 }
 
 interface Invoice {
@@ -37,6 +39,7 @@ interface Invoice {
   items: InvoiceItem[];
   subtotal?: number;
   total: number;
+  currency?: string;
   paymentMethod: string;
   timestamp: number;
   cashierName?: string;
@@ -163,6 +166,7 @@ function normalizeApiSaleToInvoice(sale: SaleResponse): Invoice {
     discount_percent: toNumber((item as any).discount_percent),
     discount_amount: toNumber((item as any).discount_amount),
     total: (toNumber(item.unit_price) * toNumber(item.quantity)) - toNumber((item as any).discount_amount),
+    currency: item.currency || sale.currency || 'FC',
   }));
 
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -175,6 +179,7 @@ function normalizeApiSaleToInvoice(sale: SaleResponse): Invoice {
     items,
     subtotal,
     total: totalAmount,
+    currency: sale.currency || sale.items?.[0]?.currency || 'FC',
     discount_percent: toNumber((sale as any).discount_percent),
     discount_amount,
     paymentMethod: sale.payment_method,
@@ -204,6 +209,7 @@ function normalizeLocalSaleToInvoice(sale: LocalSale): Invoice {
     discount_percent: toNumber((item as any).discount_percent),
     discount_amount: toNumber((item as any).discount_amount),
     total: (toNumber(item.price) * toNumber(item.quantity)) - toNumber((item as any).discount_amount),
+    currency: (item as any).currency || (sale as any).currency || 'FC',
   }));
 
   return {
@@ -212,6 +218,7 @@ function normalizeLocalSaleToInvoice(sale: LocalSale): Invoice {
     items,
     subtotal: toNumber((sale as any).subtotal),
     total: toNumber(sale.total),
+    currency: (sale as any).currency || (sale.items?.[0] as any)?.currency || 'FC',
     discount_percent: toNumber((sale as any).discount_percent),
     discount_amount: toNumber((sale as any).discount_amount),
     paymentMethod: sale.paymentMethod,
@@ -332,7 +339,7 @@ function normalizeLocalSaleToInvoice(sale: LocalSale): Invoice {
       .map((item) => {
         const itemTotal = item.price * item.quantity;
         const discountText = item.discount_percent ? ` (remise ${item.discount_percent}%)` : '';
-        return `  ${item.quantity} x ${item.name}${discountText} = ${itemTotal.toFixed(2)} FC`;
+        return `  ${item.quantity} x ${item.name}${discountText} = ${formatMoney(itemTotal, item.currency || invoice.currency)}`;
       })
       .join('\n');
 
@@ -350,8 +357,8 @@ ARTICLES:
 ${itemsText}
 ----------------------------------------
 ${invoice.discount_percent ? `Remise globale: ${invoice.discount_percent}%\n` : ''}
-Sous-total: ${formatPriceValue(invoice.subtotal || invoice.items.reduce((s, i) => s + (i.price * i.quantity), 0))} FC
-TOTAL: ${displayTotal(invoice.total)} FC
+Sous-total: ${formatMoney(invoice.subtotal || invoice.items.reduce((s, i) => s + (i.price * i.quantity), 0), invoice.currency)}
+TOTAL: ${formatMoney(invoice.total, invoice.currency)}
 ========================================
 Merci de votre visite
     `;
@@ -534,7 +541,7 @@ Merci de votre visite
 
                         <div>
                           <p className="text-xs text-slate-400">Total</p>
-                          <p className="text-lg font-black text-blue-600">{displayTotal(invoice.total)} FC</p>
+                          <p className="text-lg font-black text-blue-600">{formatMoney(invoice.total, invoice.currency)}</p>
                         </div>
                       </div>
                     </div>
@@ -646,17 +653,17 @@ Merci de votre visite
                             {item.name || 'Produit sans nom'}
                           </p>
                           <p className="text-xs text-slate-400">
-                            {item.quantity} × {item.price.toFixed(2)} FC
+                            {item.quantity} × {formatMoney(item.price, item.currency || selectedInvoice.currency)}
                             {item.code ? ` · ${item.code}` : ''}
                           </p>
                         </div>
                         <p className="shrink-0 font-bold text-blue-600">
-                          {finalTotal.toFixed(2)} FC
+                          {formatMoney(finalTotal, item.currency || selectedInvoice.currency)}
                         </p>
                       </div>
                       {item.discount_percent && item.discount_percent > 0 && (
                         <p className="text-xs text-green-600">
-                          Remise: {item.discount_percent}% (-{discountAmount.toFixed(2)} FC)
+                          Remise: {item.discount_percent}% (-{formatMoney(discountAmount, item.currency || selectedInvoice.currency)})
                         </p>
                       )}
                     </div>
@@ -677,7 +684,7 @@ Merci de votre visite
               <div className="rounded-2xl bg-blue-50 p-4">
                 <div className="flex items-center justify-between text-lg font-black">
                   <span>Total</span>
-                  <span className="text-blue-600">{displayTotal(selectedInvoice.total)} FC</span>
+                  <span className="text-blue-600">{formatMoney(selectedInvoice.total, selectedInvoice.currency)}</span>
                 </div>
               </div>
 
@@ -728,9 +735,11 @@ Merci de votre visite
               code: item.code,
               discount_percent: item.discount_percent,
               discount_amount: item.discount_amount,
+              currency: item.currency,
             })),
             subtotal: invoiceToPrint.subtotal || invoiceToPrint.items.reduce((s, i) => s + (i.price * i.quantity), 0),
             total: toNumber(invoiceToPrint.total),
+            currency: invoiceToPrint.currency,
             discount_percent: invoiceToPrint.discount_percent,
             discount_amount: invoiceToPrint.discount_amount,
             paymentMethod: invoiceToPrint.paymentMethod as any,

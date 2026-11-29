@@ -34,6 +34,7 @@ import { useToast } from '@/hooks/useToast';
 import { useSaleStore, type LocalSale } from '@/store/saleStore';
 import { type SaleResponse, type SaleItemResponse } from '@/services/saleService';
 import api from '@/api/client';
+import { formatMoney } from '@/modules/formatters';
 
 // Types
 interface SaleItem {
@@ -41,6 +42,7 @@ interface SaleItem {
   id?: string;
   name: string;
   price: number;
+  currency?: string;
   quantity: number;
   code?: string;
   category?: string;
@@ -51,6 +53,7 @@ interface Sale {
   id: string;
   items: SaleItem[];
   total: number;
+  currency?: string;
   paymentMethod: string;
   timestamp: number;
   cashierName?: string;
@@ -248,9 +251,7 @@ export default function Historique() {
     return 0;
   };
 
-  const formatPrice = (price: number): string => {
-    return price.toFixed(2) + ' FC';
-  };
+  const formatPrice = (price: number, currency?: string | null): string => formatMoney(price, currency);
 
   function normalizeApiSale(sale: SaleResponse): Sale {
     const items = (sale.items || []).map((item: SaleItemResponse) => {
@@ -258,6 +259,7 @@ export default function Historique() {
         id: item.product_id,
         name: item.product_name || (item as any).name || `Produit ${item.product_id?.slice(-6) || 'inconnu'}`,
         price: item.unit_price || 0,
+        currency: item.currency || sale.currency || 'FC',
         quantity: item.quantity || 0,
         code: item.product_code,
         productId: item.product_id,
@@ -270,6 +272,7 @@ export default function Historique() {
       id: sale.id,
       items,
       total: getTotalAmount(sale),
+      currency: sale.currency || sale.items?.[0]?.currency || 'FC',
       paymentMethod: sale.payment_method || 'cash',
       timestamp: new Date(sale.created_at).getTime(),
       cashierName: sale.seller_name,
@@ -291,6 +294,7 @@ export default function Historique() {
       id: item.id,
       name: item.name || item.product_name || `Produit ${item.id?.slice(-6) || 'inconnu'}`,
       price: item.price || 0,
+      currency: (item as any).currency || (sale as any).currency || 'FC',
       quantity: item.quantity || 0,
       code: item.code || item.product_code,
       productId: item.productId || item.id,
@@ -302,6 +306,7 @@ export default function Historique() {
       id: sale.id,
       items,
       total: getTotalAmount(sale),
+      currency: (sale as any).currency || (sale.items?.[0] as any)?.currency || 'FC',
       paymentMethod: sale.paymentMethod,
       timestamp: sale.timestamp,
       cashierName: sale.cashierName,
@@ -868,10 +873,10 @@ export default function Historique() {
             ${sale.items.map(item => `
               <div class="row">
                 <span>${item.quantity} x ${escapeHtml(item.name)}</span>
-                <span>${((item.price || 0) * (item.quantity || 0)).toFixed(2)} FC</span>
+                <span>${formatMoney((item.price || 0) * (item.quantity || 0), item.currency || sale.currency)}</span>
               </div>
             `).join('')}
-            <div class="row total"><span>Total</span><span>${(sale.total || 0).toFixed(2)} FC</span></div>
+            <div class="row total"><span>Total</span><span>${formatMoney(sale.total || 0, sale.currency)}</span></div>
             <div class="meta" style="text-align:center; margin-top:16px;">Paiement: ${getPaymentMethodLabel(sale.paymentMethod)}</div>
           </div>
         </body>
@@ -1205,7 +1210,7 @@ export default function Historique() {
                           <div><p className="text-xs text-slate-400">Caissier</p><p className="font-semibold text-slate-800">{getCashierName(sale)}</p></div>
                           <div><p className="text-xs text-slate-400">Branche</p><p className="font-semibold text-slate-800">{sale.branchName || 'Principale'}</p></div>
                           <div><p className="text-xs text-slate-400">Articles</p><p className="font-semibold text-slate-800">{sale.items.reduce((sum, item) => sum + (item.quantity || 0), 0)}</p></div>
-                          <div><p className="text-xs text-slate-400">Montant</p><p className="text-lg font-black text-blue-600">{formatPrice(sale.total || 0)}</p></div>
+                          <div><p className="text-xs text-slate-400">Montant</p><p className="text-lg font-black text-blue-600">{formatPrice(sale.total || 0, sale.currency)}</p></div>
                         </div>
                       </div>
                       <div className="flex shrink-0 gap-2">
@@ -1776,7 +1781,7 @@ export default function Historique() {
                 <div className="rounded-2xl bg-slate-50 p-4"><p className="mb-1 text-xs text-slate-400">Branche</p><p className="font-bold text-slate-800">{selectedSale.branchName || 'Principale'}</p></div>
                 <div className="rounded-2xl bg-slate-50 p-4"><p className="mb-1 text-xs text-slate-400">Client</p><p className="font-bold text-slate-800">{getCustomerName(selectedSale)}</p></div>
                 <div className="rounded-2xl bg-slate-50 p-4"><p className="mb-1 text-xs text-slate-400">Paiement</p><span className={`inline-block rounded-full px-2.5 py-1 text-xs font-bold ${getPaymentMethodColor(selectedSale.paymentMethod)}`}>{getPaymentMethodLabel(selectedSale.paymentMethod)}</span></div>
-                <div className="rounded-2xl bg-slate-50 p-4"><p className="mb-1 text-xs text-slate-400">Total</p><p className="text-xl font-bold text-blue-600">{formatPrice(selectedSale.total || 0)}</p></div>
+                <div className="rounded-2xl bg-slate-50 p-4"><p className="mb-1 text-xs text-slate-400">Total</p><p className="text-xl font-bold text-blue-600">{formatPrice(selectedSale.total || 0, selectedSale.currency)}</p></div>
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-slate-100">
@@ -1792,13 +1797,13 @@ export default function Historique() {
                             {item.name || 'Produit sans nom'}
                           </p>
                           <p className="text-xs text-slate-400">
-                            {item.quantity} × {(item.price || 0).toFixed(2)} FC
+                            {item.quantity} × {formatPrice(item.price || 0, item.currency || selectedSale.currency)}
                             {item.code ? ` · ${item.code}` : ''}
                           </p>
                         </div>
                         <div className="text-right">
                           <p className="text-sm font-bold text-blue-600">
-                            {((item.price || 0) * (item.quantity || 0)).toFixed(2)} FC
+                            {formatPrice((item.price || 0) * (item.quantity || 0), item.currency || selectedSale.currency)}
                           </p>
                         </div>
                       </div>

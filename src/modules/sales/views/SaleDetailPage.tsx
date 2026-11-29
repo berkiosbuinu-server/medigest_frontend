@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useToast } from '@/hooks/useToast';
 import api from '@/api/client';
 import type { SaleResponse, SaleItemResponse } from '@/services/saleService';
+import { formatMoney } from '@/modules/formatters';
 
 interface ProductWithCost {
   id: string;
@@ -35,9 +36,7 @@ interface SaleDetailWithProfit extends SaleResponse {
   total_margin_percent: number;
 }
 
-const formatPrice = (price: number): string => {
-  return price.toFixed(2) + ' FC';
-};
+const formatPrice = (price: number, currency?: string | null): string => formatMoney(price, currency);
 
 const formatDateTime = (dateStr: string): string => {
   const date = new Date(dateStr);
@@ -245,17 +244,17 @@ export default function SaleDetailPage() {
                   <tr>
                     <td>${item.product_name}</td>
                     <td>${item.quantity}</td>
-                    <td>${formatPrice(item.unit_price)}</td>
-                    <td>${formatPrice(item.total)}</td>
+                    <td>${formatPrice(item.unit_price, item.currency || sale.currency)}</td>
+                    <td>${formatPrice(item.total, item.currency || sale.currency)}</td>
                   </tr>
                 `).join('') || ''}
               </tbody>
             </table>
             
             <div style="text-align: right; margin-top: 20px;">
-              <p>Sous-total: ${formatPrice(sale?.subtotal || 0)}</p>
-              <p>TVA: ${formatPrice(sale?.total_tva || 0)}</p>
-              <p style="font-size: 18px; font-weight: bold;">Total: ${formatPrice(sale?.total_amount || 0)}</p>
+              <p>Sous-total: ${formatPrice(sale?.subtotal || 0, sale?.currency)}</p>
+              <p>TVA: ${formatPrice(sale?.total_tva || 0, sale?.currency)}</p>
+              <p style="font-size: 18px; font-weight: bold;">Total: ${formatPrice(sale?.total_amount || 0, sale?.currency)}</p>
             </div>
             
             <div class="footer">
@@ -445,20 +444,20 @@ export default function SaleDetailPage() {
                         <p className="text-xs text-slate-400">{item.product_code}</p>
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-slate-800">{item.quantity}</td>
-                      <td className="px-4 py-3 text-right font-medium text-slate-800">{formatPrice(item.unit_price)}</td>
-                      <td className="px-4 py-3 text-right text-slate-600">{formatPrice(item.purchase_price)}</td>
+                      <td className="px-4 py-3 text-right font-medium text-slate-800">{formatPrice(item.unit_price, item.currency || sale.currency)}</td>
+                      <td className="px-4 py-3 text-right text-slate-600">{formatPrice(item.purchase_price, item.currency || sale.currency)}</td>
                       <td className="px-4 py-3 text-right">
                         <span className={`font-medium ${item.unit_price - item.purchase_price > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {formatPrice(item.unit_price - item.purchase_price)}
+                          {formatPrice(item.unit_price - item.purchase_price, item.currency || sale.currency)}
                         </span>
                         <span className="ml-1 text-xs text-slate-400">({item.profit_margin.toFixed(1)}%)</span>
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-600">{formatPrice(item.subtotal)}</td>
-                      <td className="px-4 py-3 text-right text-slate-600">{formatPrice(item.tva_amount)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-blue-600">{formatPrice(item.total)}</td>
+                      <td className="px-4 py-3 text-right text-slate-600">{formatPrice(item.subtotal, item.currency || sale.currency)}</td>
+                      <td className="px-4 py-3 text-right text-slate-600">{formatPrice(item.tva_amount, item.currency || sale.currency)}</td>
+                      <td className="px-4 py-3 text-right font-bold text-blue-600">{formatPrice(item.total, item.currency || sale.currency)}</td>
                       <td className="px-4 py-3 text-right">
                         <span className={`font-bold ${item.profit > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {formatPrice(item.profit)}
+                          {formatPrice(item.profit, item.currency || sale.currency)}
                         </span>
                       </td>
                     </tr>
@@ -467,12 +466,12 @@ export default function SaleDetailPage() {
                 <tfoot className="border-t-2 border-slate-200 bg-slate-50">
                   <tr>
                     <td colSpan={5} className="px-4 py-3 text-right font-bold text-slate-800">Totaux</td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-800">{formatPrice(sale.subtotal)}</td>
-                    <td className="px-4 py-3 text-right font-bold text-slate-800">{formatPrice(sale.total_tva)}</td>
-                    <td className="px-4 py-3 text-right font-bold text-blue-600">{formatPrice(sale.total_amount)}</td>
+                    <td className="px-4 py-3 text-right font-bold text-slate-800">{formatPrice(sale.subtotal, sale.currency)}</td>
+                    <td className="px-4 py-3 text-right font-bold text-slate-800">{formatPrice(sale.total_tva, sale.currency)}</td>
+                    <td className="px-4 py-3 text-right font-bold text-blue-600">{formatPrice(sale.total_amount, sale.currency)}</td>
                     <td className="px-4 py-3 text-right">
                       <span className={`font-bold ${sale.total_profit > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                        {formatPrice(sale.total_profit)}
+                        {formatPrice(sale.total_profit, sale.currency)}
                       </span>
                       <span className="ml-1 text-xs text-slate-400">({sale.total_margin_percent.toFixed(1)}%)</span>
                     </td>
@@ -486,19 +485,19 @@ export default function SaleDetailPage() {
               <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 <div>
                   <p className="text-xs text-slate-400">Sous-total</p>
-                  <p className="text-lg font-bold text-slate-800">{formatPrice(sale.subtotal)}</p>
+                  <p className="text-lg font-bold text-slate-800">{formatPrice(sale.subtotal, sale.currency)}</p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-400">Remise globale</p>
-                  <p className="text-lg font-bold text-slate-800">{formatPrice(sale.total_discount)}</p>
+                  <p className="text-lg font-bold text-slate-800">{formatPrice(sale.total_discount, sale.currency)}</p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-400">TVA totale</p>
-                  <p className="text-lg font-bold text-slate-800">{formatPrice(sale.total_tva)}</p>
+                  <p className="text-lg font-bold text-slate-800">{formatPrice(sale.total_tva, sale.currency)}</p>
                 </div>
                 <div>
                   <p className="text-xs text-slate-400">Total TTC</p>
-                  <p className="text-lg font-bold text-blue-600">{formatPrice(sale.total_amount)}</p>
+                  <p className="text-lg font-bold text-blue-600">{formatPrice(sale.total_amount, sale.currency)}</p>
                 </div>
               </div>
             </div>
@@ -524,7 +523,7 @@ export default function SaleDetailPage() {
                   </div>
                   <div>
                     <p className="text-xs text-amber-600">Dépôt de garantie</p>
-                    <p className="font-semibold text-amber-800">{formatPrice(sale.guarantee_deposit)}</p>
+                    <p className="font-semibold text-amber-800">{formatPrice(sale.guarantee_deposit, sale.currency)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-amber-600">Garant</p>

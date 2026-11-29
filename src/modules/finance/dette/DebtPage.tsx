@@ -40,6 +40,7 @@ import {
   CreditCard as CreditCardIcon,
 } from '@mui/icons-material';
 import { format } from '@/utils/date';
+import { formatMoney } from '@/modules/formatters';
 
 
 // ============================================
@@ -51,6 +52,7 @@ interface Product {
   name: string;
   code: string;
   selling_price: number;
+  currency?: string;
   quantity: number;
   category_id?: string;
 }
@@ -61,6 +63,7 @@ interface DebtItem {
   quantity: number;
   unit_price: number;
   total_amount: number;
+  currency?: string;
 }
 
 interface Debt {
@@ -70,6 +73,7 @@ interface Debt {
   customer_id?: string;
   items: DebtItem[];
   total_amount: number;
+  currency?: string;
   paid_amount: number;
   remaining_amount: number;
   due_date: string;
@@ -391,7 +395,7 @@ export default function DebtPage() {
       return;
     }
     if (amount > selectedDebt.remaining_amount) {
-      showSnackbar(`Le montant dépasse le solde restant (${selectedDebt.remaining_amount} FC)`, 'error');
+      showSnackbar(`Le montant dépasse le solde restant (${formatMoney(selectedDebt.remaining_amount, selectedDebt.currency || selectedDebt.items?.[0]?.currency)})`, 'error');
       return;
     }
 
@@ -433,7 +437,7 @@ export default function DebtPage() {
           <Autocomplete
             fullWidth
             options={filteredProducts}
-            getOptionLabel={(option: Product) => `${option.name} - ${option.selling_price} FC`}
+            getOptionLabel={(option: Product) => `${option.name} - ${formatMoney(option.selling_price, option.currency)}`}
             value={selectedProduct}
             onChange={(_event, newValue: Product | null) => setSelectedProduct(newValue)}
             inputValue={searchTerm}
@@ -451,7 +455,7 @@ export default function DebtPage() {
                 <Box>
                   <Typography variant="body2">{option.name}</Typography>
                   <Typography variant="caption" color="textSecondary">
-                    Prix: {option.selling_price} FC | Stock: {option.quantity}
+                    Prix: {formatMoney(option.selling_price, option.currency)} | Stock: {option.quantity}
                   </Typography>
                 </Box>
               </li>
@@ -464,7 +468,7 @@ export default function DebtPage() {
                 {selectedProduct.name}
               </Typography>
               <Typography variant="body2" color="textSecondary">
-                Prix: {selectedProduct.selling_price} FC
+                Prix: {formatMoney(selectedProduct.selling_price, selectedProduct.currency)}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1, mt: 2, alignItems: 'center' }}>
                 <TextField
@@ -508,8 +512,8 @@ export default function DebtPage() {
                       <TableRow key={index}>
                         <TableCell>{item.product_name}</TableCell>
                         <TableCell align="right">{item.quantity}</TableCell>
-                        <TableCell align="right">{item.unit_price} FC</TableCell>
-                        <TableCell align="right">{item.total_amount} FC</TableCell>
+                        <TableCell align="right">{formatMoney(item.unit_price, item.currency)}</TableCell>
+                        <TableCell align="right">{formatMoney(item.total_amount, item.currency)}</TableCell>
                         <TableCell align="center">
                           <IconButton size="small" color="error" onClick={() => removeFromDebtCart(index)}>
                             <DeleteIcon />
@@ -522,7 +526,7 @@ export default function DebtPage() {
                         Total:
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 'bold', color: 'primary.main' }}>
-                        {debtCart.reduce((s, i) => s + i.total_amount, 0)} FC
+                        {formatMoney(debtCart.reduce((s, i) => s + i.total_amount, 0), debtCart[0]?.currency)}
                       </TableCell>
                       <TableCell />
                     </TableRow>
@@ -632,13 +636,13 @@ export default function DebtPage() {
                   
                   <Box sx={{ my: 2 }}>
                     <Typography variant="body2">
-                      Total: <strong>{debt.total_amount} FC</strong>
+                      Total: <strong>{formatMoney(debt.total_amount, debt.currency || debt.items?.[0]?.currency)}</strong>
                     </Typography>
                     <Typography variant="body2" color="textSecondary">
-                      Payé: {debt.paid_amount} FC
+                      Payé: {formatMoney(debt.paid_amount, debt.currency || debt.items?.[0]?.currency)}
                     </Typography>
                     <Typography variant="body2" color="error">
-                      Reste: {debt.remaining_amount} FC
+                      Reste: {formatMoney(debt.remaining_amount, debt.currency || debt.items?.[0]?.currency)}
                     </Typography>
                   </Box>
                   
@@ -707,10 +711,10 @@ export default function DebtPage() {
                 <TableRow key={debt.id}>
                   <TableCell>{debt.debt_number}</TableCell>
                   <TableCell>{debt.customer_name}</TableCell>
-                  <TableCell align="right">{debt.total_amount} FC</TableCell>
-                  <TableCell align="right">{debt.paid_amount} FC</TableCell>
+                  <TableCell align="right">{formatMoney(debt.total_amount, debt.currency || debt.items?.[0]?.currency)}</TableCell>
+                  <TableCell align="right">{formatMoney(debt.paid_amount, debt.currency || debt.items?.[0]?.currency)}</TableCell>
                   <TableCell align="right" sx={{ color: 'error.main' }}>
-                    {debt.remaining_amount} FC
+                    {formatMoney(debt.remaining_amount, debt.currency || debt.items?.[0]?.currency)}
                   </TableCell>
                   <TableCell>
                     <Chip
@@ -771,7 +775,7 @@ export default function DebtPage() {
                 <TableCell>{payment.debt_number}</TableCell>
                 <TableCell>{payment.customer_name}</TableCell>
                 <TableCell align="right" sx={{ fontWeight: 'bold', color: 'success.main' }}>
-                  {payment.amount} FC
+                  {formatMoney(payment.amount, selectedDebt?.currency || selectedDebt?.items?.[0]?.currency)}
                 </TableCell>
                 <TableCell>
                   {payment.payment_method === 'cash' ? 'Espèces' :
@@ -814,7 +818,7 @@ export default function DebtPage() {
                 {selectedDebt.customer_name}
               </Typography>
               <Typography variant="h5" color="error" sx={{ fontWeight: 'bold' }}>
-                Montant restant: {selectedDebt.remaining_amount} FC
+                Montant restant: {formatMoney(selectedDebt.remaining_amount, selectedDebt.currency || selectedDebt.items?.[0]?.currency)}
               </Typography>
             </Paper>
             

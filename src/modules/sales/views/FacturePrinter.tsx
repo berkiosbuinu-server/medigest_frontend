@@ -1,6 +1,7 @@
 // FacturePrinter.tsx - Version corrigée avec compatibilité des types
 import React, { useRef, useEffect, useState } from 'react';
 import { formatDate, formatDateTime } from '@/utils/formatters';
+import { formatMoney } from '@/modules/formatters';
 import { Printer, Download, QrCode } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -18,6 +19,7 @@ interface PrinterProduct {
   code?: string;
   discount_percent?: number;
   discount_amount?: number;
+  currency?: string;
 }
 
 // Interface pour un article de vente (format API)
@@ -36,6 +38,7 @@ interface ApiSaleItem {
   tva_amount?: number;
   batch_number?: string;
   expiry_date?: string;
+  currency?: string;
 }
 
 // Interface Sale pour FacturePrinter
@@ -68,6 +71,7 @@ export interface PrinterSale {
   total_tva?: number;
   payment_method?: string;
   pharmacy_name?: string;
+  currency?: string;
 }
 
 // Helper pour convertir un article SaleItem en PrinterProduct
@@ -78,7 +82,8 @@ const convertToPrinterProduct = (item: ApiSaleItem): PrinterProduct => ({
   quantity: item.quantity,
   code: item.product_code,
   discount_percent: item.discount_percent,
-  discount_amount: item.discount_amount
+  discount_amount: item.discount_amount,
+  currency: item.currency
 });
 
 // Helper pour convertir une Sale complète (format API) en PrinterSale
@@ -113,7 +118,8 @@ export const convertToPrinterSale = (sale: any): PrinterSale => {
     branchId: sale.branchId || sale.branch_id,
     branchName: sale.branchName,
     sessionNumber: sale.sessionNumber || `SESS-${new Date(timestamp).toISOString().slice(0, 10)}`,
-    customerName: sale.customerName || sale.customer_name
+    customerName: sale.customerName || sale.customer_name,
+    currency: sale.currency || sale.items?.[0]?.currency || 'FC'
   };
 };
 
@@ -193,7 +199,7 @@ export const FacturePrinter: React.FC<FacturePrinterProps> = ({
         discount: sale.discount_percent,
         total: sale.total,
         paymentMethod: sale.paymentMethod,
-        currency: primaryCurrency,
+        currency: sale.currency || primaryCurrency,
         timestamp: sale.timestamp
       };
 
@@ -302,17 +308,7 @@ export const FacturePrinter: React.FC<FacturePrinterProps> = ({
     }
   };
 
-  const displayPrice = (price: number): string => {
-    const currency = currencies.find(c => c.code === primaryCurrency && c.isActive);
-    if (!currency) return `${price.toFixed(2)} ${primaryCurrency}`;
-    
-    // Si la devise primaire n'est pas CDF, convertir
-    if (primaryCurrency !== 'CDF') {
-      const convertedPrice = price / currency.exchangeRate;
-      return `${currency.symbol} ${convertedPrice.toFixed(2)}`;
-    }
-    return `${currency.symbol} ${price.toFixed(2)}`;
-  };
+  const displayPrice = (price: number): string => formatMoney(price, sale.currency || primaryCurrency);
 
   const getPaymentMethodLabel = (method: string): string => {
     switch (method) {

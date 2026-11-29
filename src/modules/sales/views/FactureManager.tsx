@@ -23,6 +23,7 @@ import api from '@/api/client';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { formatDate, formatDateTime } from '@/utils/formatters';
+import { formatMoney } from '@/modules/formatters';
 import { FacturePrinter } from './FacturePrinter';
 
 // ==================== TYPES ====================
@@ -42,6 +43,7 @@ export interface SaleItem {
   tva_amount?: number;
   batch_number?: string;
   expiry_date?: string;
+  currency?: string;
 }
 
 export interface Sale {
@@ -59,6 +61,7 @@ export interface Sale {
   total_discount: number;
   total_tva: number;
   total_amount: number;
+  currency?: string;
   status: 'pending' | 'completed' | 'cancelled';
   created_at: string;
   updated_at?: string;
@@ -104,6 +107,7 @@ interface SaleDetailResponse {
   total_discount: number;
   total_tva: number;
   total_amount: number;
+  currency?: string;
   status: 'pending' | 'completed' | 'cancelled';
   invoice_number: string;
   items: SaleItem[];
@@ -174,9 +178,11 @@ interface FacturePrinterSaleData {
     code?: string;
     discount_percent?: number;
     discount_amount?: number;
+    currency?: string;
   }>;
   subtotal: number;
   total: number;
+  currency?: string;
   discount_percent: number;
   discount_amount: number;
   paymentMethod: string;
@@ -205,7 +211,8 @@ const convertToFacturePrinterSale = (sale: Sale | SaleDetailResponse): FacturePr
     quantity: item.quantity,
     code: item.product_code,
     discount_percent: item.discount_percent,
-    discount_amount: item.discount_amount
+    discount_amount: item.discount_amount,
+    currency: item.currency || sale.currency
   }));
   
   const subtotal = sale.subtotal;
@@ -218,6 +225,7 @@ const convertToFacturePrinterSale = (sale: Sale | SaleDetailResponse): FacturePr
     items: items,
     subtotal: subtotal,
     total: sale.total_amount,
+    currency: sale.currency || sale.items?.[0]?.currency || 'FC',
     discount_percent: discountPercent,
     discount_amount: discountAmount,
     paymentMethod: sale.payment_method,
@@ -694,7 +702,7 @@ const FactureManager: React.FC = () => {
               return `
                 <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
                   <span>${item.name} x${item.quantity}</span>
-                  <span>${itemTotal.toFixed(2)} FC</span>
+                  <span>${formatMoney(itemTotal, (item as any).currency || (sale as any).currency)}</span>
                 </div>
                 ${item.discount_percent > 0 ? `<div style="font-size: 10px; color: green;">Remise: ${item.discount_percent}%</div>` : ''}
               `;
@@ -703,7 +711,7 @@ const FactureManager: React.FC = () => {
           <hr style="border-top: 1px dashed #ccc; margin: 10px 0;" />
           <div style="display: flex; justify-content: space-between; font-weight: bold;">
             <span>TOTAL</span>
-            <span>${totalAmount.toFixed(2)} FC</span>
+            <span>${formatMoney(totalAmount, (sale as any).currency)}</span>
           </div>
           <div style="text-align: center; margin-top: 20px; font-size: 10px;">
             <p>Merci de votre visite !</p>
@@ -762,7 +770,7 @@ const FactureManager: React.FC = () => {
             return `
               <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
                 <span>${item.product_name} x${item.quantity}</span>
-                <span>${itemTotal.toFixed(2)} FC</span>
+                <span>${formatMoney(itemTotal, (item as any).currency || (saleAsSale as any).currency)}</span>
               </div>
               ${item.discount_percent > 0 ? `<div style="font-size: 10px; color: green;">Remise: ${item.discount_percent}%</div>` : ''}
             `;
@@ -771,7 +779,7 @@ const FactureManager: React.FC = () => {
         <hr style="border-top: 1px dashed #ccc; margin: 10px 0;" />
         <div style="display: flex; justify-content: space-between; font-weight: bold;">
           <span>TOTAL</span>
-          <span>${totalAmount.toFixed(2)} FC</span>
+          <span>${formatMoney(totalAmount, (saleAsSale as any).currency)}</span>
         </div>
         <div style="text-align: center; margin-top: 20px; font-size: 10px;">
           <p>Merci de votre visite !</p>
@@ -1019,7 +1027,7 @@ const FactureManager: React.FC = () => {
                       <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{sale.customer_name || 'Passager'}</td>
                       <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{sale.seller_name}</td>
                       <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400">{getPaymentMethodLabel(sale.payment_method)}</td>
-                      <td className="px-4 py-3 text-right text-sm font-semibold text-green-600">{sale.total_amount.toLocaleString()} FC</td>
+                      <td className="px-4 py-3 text-right text-sm font-semibold text-green-600">{formatMoney(sale.total_amount, sale.currency)}</td>
                       <td className="px-4 py-3">{getStatusBadge(sale.status)}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-center gap-2">
@@ -1088,7 +1096,7 @@ const FactureManager: React.FC = () => {
                   {selectedSale.items?.map((item) => (
                     <div key={item.id} className="flex justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-700/50">
                       <div><p className="text-sm font-medium">{item.product_name}</p><p className="text-xs text-slate-400">Code: {item.product_code}</p></div>
-                      <div className="text-right"><p className="text-sm">{item.quantity} x {item.unit_price.toLocaleString()} FC</p><p className="text-sm font-semibold text-green-600">{item.total.toLocaleString()} FC</p></div>
+                      <div className="text-right"><p className="text-sm">{item.quantity} x {formatMoney(item.unit_price, item.currency || selectedSale.currency)}</p><p className="text-sm font-semibold text-green-600">{formatMoney(item.total, item.currency || selectedSale.currency)}</p></div>
                     </div>
                   ))}
                 </div>
@@ -1097,9 +1105,9 @@ const FactureManager: React.FC = () => {
               <div className="border-t border-slate-100 dark:border-slate-700" />
               
               <div className="space-y-1 text-right">
-                <div className="flex justify-between text-sm"><span className="text-slate-500">Sous-total:</span><span>{selectedSale.subtotal.toLocaleString()} FC</span></div>
-                {selectedSale.total_discount > 0 && (<div className="flex justify-between text-sm text-green-600"><span>Remise:</span><span>-{selectedSale.total_discount.toLocaleString()} FC</span></div>)}
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-black"><span>TOTAL:</span><span className="text-blue-600">{selectedSale.total_amount.toLocaleString()} FC</span></div>
+                <div className="flex justify-between text-sm"><span className="text-slate-500">Sous-total:</span><span>{formatMoney(selectedSale.subtotal, selectedSale.currency)}</span></div>
+                {selectedSale.total_discount > 0 && (<div className="flex justify-between text-sm text-green-600"><span>Remise:</span><span>-{formatMoney(selectedSale.total_discount, selectedSale.currency)}</span></div>)}
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-black"><span>TOTAL:</span><span className="text-blue-600">{formatMoney(selectedSale.total_amount, selectedSale.currency)}</span></div>
               </div>
             </div>
             
@@ -1135,7 +1143,7 @@ const FactureManager: React.FC = () => {
             <div className="p-4 space-y-4">
               <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-900/20">
                 <p className="text-sm">Vente #{selectedSale.invoice_number} du {formatDate(selectedSale.created_at)}</p>
-                <p className="text-sm font-bold">Montant: {selectedSale.total_amount.toLocaleString()} FC</p>
+                <p className="text-sm font-bold">Montant: {formatMoney(selectedSale.total_amount, selectedSale.currency)}</p>
               </div>
               
               {/* Sélection des produits */}
@@ -1146,7 +1154,7 @@ const FactureManager: React.FC = () => {
                     const isSelected = returnData.items.some(i => i.product_id === item.product_id);
                     return (
                       <div key={item.id} onClick={() => toggleReturnItem(item.product_id, item.quantity)} className={`flex items-center justify-between p-2 rounded-lg cursor-pointer ${isSelected ? 'bg-red-50 border border-red-200 dark:bg-red-900/20' : 'bg-slate-50 dark:bg-slate-700/50'}`}>
-                        <div><p className="text-sm font-medium">{item.product_name}</p><p className="text-xs text-slate-500">{item.quantity} x {item.unit_price.toLocaleString()} FC</p></div>
+                        <div><p className="text-sm font-medium">{item.product_name}</p><p className="text-xs text-slate-500">{item.quantity} x {formatMoney(item.unit_price, item.currency || selectedSale.currency)}</p></div>
                         <input type="checkbox" checked={isSelected} onChange={() => {}} className="rounded border-slate-300 text-red-600" />
                       </div>
                     );
