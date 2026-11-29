@@ -158,10 +158,6 @@ export const FacturePrinter: React.FC<FacturePrinterProps> = ({
   };
   
   const primaryCurrency = pharmacyConfig?.primaryCurrency || 'CDF';
-  const currencies = pharmacyConfig?.currencies || [
-    { code: 'CDF', symbol: 'FC', exchangeRate: 1, isActive: true },
-    { code: 'USD', symbol: '$', exchangeRate: 2800, isActive: true },
-  ];
   
   const invoiceConfig = {
     autoPrint: false,

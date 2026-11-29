@@ -62,6 +62,7 @@ interface ApiSaleItem {
   product_id: string;
   product_name: string;
   name?: string; //
+  currency?: string;
   unit_price: number;
   quantity: number;
   product_code?: string;
@@ -315,11 +316,6 @@ function normalizeLocalSaleToInvoice(sale: LocalSale): Invoice {
       hour: '2-digit',
       minute: '2-digit',
     });
-  }
-
-  // Affichage sécurisé du total
-  function displayTotal(total: any): string {
-    return formatPriceValue(total);
   }
 
   // Utilisation du FacturePrinter unifié

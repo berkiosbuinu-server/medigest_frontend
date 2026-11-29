@@ -77,6 +77,7 @@ interface Return {
   customer_phone?: string;
   supplier_name?: string;
   total_amount: number;
+  currency?: string;
   subtotal?: number;
   tax_amount?: number;
   refund_amount?: number;
