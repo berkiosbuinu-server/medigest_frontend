@@ -15,7 +15,6 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useAuthStore } from '@/store/useAuthStore';
 import { usePharmacyConfig } from '@/hooks/usePharmacyConfig';
 import { Toaster } from '@/components/ui/Toaster';
 import { formatDate } from '@/utils/date';
@@ -27,6 +26,7 @@ import {
   type PurchaseStatus,
 } from '@/services/purchaseService';
 import PurchaseFormModal from './PurchaseFormModal';
+import { usePurchaseContext } from './usePurchaseContext';
 
 const FETCH_LIMIT = 500;
 const PAGE_SIZE = 15;
@@ -53,7 +53,7 @@ const Pill = ({ cls, children }: { cls: string; children: ReactNode }) => (
 );
 
 export default function PurchasesPage() {
-  const pharmacyId = useAuthStore((s) => s.user?.pharmacy_id ?? s.currentPharmacyId ?? undefined);
+  const { pharmacyId, branchId, branchName, isLoading: contextLoading } = usePurchaseContext();
   const { formatPrice } = usePharmacyConfig(pharmacyId);
 
   const [statusFilter, setStatusFilter] = useState<PurchaseStatus | ''>('');
@@ -71,14 +71,18 @@ export default function PurchasesPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['purchases', pharmacyId, statusFilter, paymentFilter],
+    queryKey: ['purchases', pharmacyId, branchId, statusFilter, paymentFilter],
     queryFn: () =>
-      purchaseService.list({
-        limit: FETCH_LIMIT,
-        status: statusFilter || undefined,
-        payment_status: paymentFilter || undefined,
-      }),
-    enabled: Boolean(pharmacyId),
+      purchaseService.list(
+        {
+          limit: FETCH_LIMIT,
+          status: statusFilter || undefined,
+          payment_status: paymentFilter || undefined,
+        },
+        pharmacyId,
+      ),
+    // On attend que le contexte (branche / pharmacie) soit résolu ; sans pharmacie explicite l'API utilise la pharmacie principale
+    enabled: !contextLoading,
     retry: false,
   });
 
@@ -107,10 +111,10 @@ export default function PurchasesPage() {
     };
   }, [filtered]);
 
-  if (!pharmacyId) {
+  if (contextLoading) {
     return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <p className="text-slate-500">Aucune pharmacie sélectionnée</p>
+      <div className="flex h-[60vh] items-center justify-center gap-2 text-slate-400">
+        <Loader2 size={20} className="animate-spin" /> Chargement de la branche…
       </div>
     );
   }
@@ -123,7 +127,9 @@ export default function PurchasesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Achats</h1>
-          <p className="text-sm text-slate-400">Commandes et réceptions fournisseurs</p>
+          <p className="text-sm text-slate-400">
+            Commandes et réceptions fournisseurs{branchName ? ` · Branche : ${branchName}` : ''}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -325,6 +331,7 @@ export default function PurchasesPage() {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         pharmacyId={pharmacyId}
+        branchId={branchId}
         formatPrice={formatPrice}
       />
 

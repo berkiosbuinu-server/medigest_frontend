@@ -33,6 +33,8 @@ export interface Purchase {
   id: string;
   tenant_id: string;
   pharmacy_id: string;
+  /** Branche où l'achat a été enregistré (null = achat historique non rattaché). */
+  branch_id?: string | null;
   reference: string;
   supplier_id?: string | null;
   supplier_name: string;
@@ -153,9 +155,13 @@ export const generatePurchaseReference = (date: Date = new Date()): string => {
 // API
 // ---------------------------------------------------------------------------
 
+/** Pharmacie de la branche active, envoyée explicitement (l'API retombe sinon sur la pharmacie principale). */
+const scope = (pharmacyId?: string) =>
+  pharmacyId ? { headers: { 'X-Pharmacy-ID': pharmacyId } } : {};
+
 export const purchaseService = {
-  async list(params?: PurchaseListParams): Promise<Purchase[]> {
-    const { data } = await api.get('/purchases/', { params: clean(params) });
+  async list(params?: PurchaseListParams, pharmacyId?: string): Promise<Purchase[]> {
+    const { data } = await api.get('/purchases/', { params: clean(params), ...scope(pharmacyId) });
     return Array.isArray(data) ? data : [];
   },
 
@@ -164,8 +170,8 @@ export const purchaseService = {
     return data;
   },
 
-  async create(payload: PurchaseCreateInput): Promise<Purchase> {
-    const { data } = await api.post('/purchases/', payload);
+  async create(payload: PurchaseCreateInput, pharmacyId?: string): Promise<Purchase> {
+    const { data } = await api.post('/purchases/', payload, scope(pharmacyId));
     return data;
   },
 

@@ -18,6 +18,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   pharmacyId?: string;
+  branchId?: string;
   formatPrice: (n: number | string | null | undefined) => string;
 }
 
@@ -56,7 +57,7 @@ const inputCls =
   'focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-50 disabled:text-slate-400';
 const labelCls = 'mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500';
 
-export default function PurchaseFormModal({ open, onClose, pharmacyId, formatPrice }: Props) {
+export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId, formatPrice }: Props) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -116,11 +117,12 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, formatPri
   });
 
   const { data: productResults = [], isFetching: searching } = useQuery({
-    queryKey: ['purchase-product-search', debouncedSearch, pharmacyId],
+    queryKey: ['purchase-product-search', debouncedSearch, pharmacyId, branchId],
     queryFn: async () => {
       const res = await inventoryService.getProducts({
         search: debouncedSearch,
         pharmacy_id: pharmacyId,
+        branch_id: branchId, // uniquement les produits de la branche active
         limit: 12,
       });
       return res.products as Product[];
@@ -238,7 +240,7 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, formatPri
         })),
       };
 
-      const purchase = await purchaseService.create(payload);
+      const purchase = await purchaseService.create(payload, pharmacyId);
 
       // Achat à crédit : création de la dette fournisseur (échec non bloquant, l'achat existe déjà)
       let creditError: string | null = null;
