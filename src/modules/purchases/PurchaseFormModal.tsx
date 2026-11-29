@@ -2,7 +2,7 @@
 // Formulaire de création d'un achat fournisseur (lignes, remises, TVA, paiement, crédit).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Plus, Search, Trash2, X } from 'lucide-react';
+import { Loader2, PackagePlus, Plus, Search, Trash2, X } from 'lucide-react';
 import { inventoryService } from '@/services/inventoryService';
 import {
   generatePurchaseReference,
@@ -13,6 +13,7 @@ import {
 } from '@/services/purchaseService';
 import { useToast } from '@/hooks/useToast';
 import type { Product } from '@/types/inventory.types';
+import QuickProductModal from './QuickProductModal';
 
 interface Props {
   open: boolean;
@@ -80,6 +81,7 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId,
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [quickOpen, setQuickOpen] = useState(false);
 
   // Réinitialisation à chaque ouverture
   useEffect(() => {
@@ -100,6 +102,7 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId,
     setLines([]);
     setSearch('');
     setError(null);
+    setQuickOpen(false);
   }, [open]);
 
   // Anti-rebond de la recherche produit
@@ -376,7 +379,8 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId,
           {/* Produits */}
           <div>
             <label className={labelCls}>Produits *</label>
-            <div className="relative">
+            <div className="flex gap-2">
+            <div className="relative flex-1">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 className={`${inputCls} pl-9`}
@@ -413,8 +417,29 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId,
                       </span>
                     </button>
                   ))}
+                  {!searching && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickOpen(true)}
+                      className="flex w-full items-center gap-2 border-t border-slate-100 px-3 py-2.5 text-left text-sm font-bold text-blue-600 hover:bg-blue-50"
+                    >
+                      <PackagePlus size={16} />
+                      {productResults.length === 0
+                        ? `Créer « ${debouncedSearch} » comme nouveau produit`
+                        : 'Le produit n’est pas dans la liste ? Créer un nouveau produit'}
+                    </button>
+                  )}
                 </div>
               )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuickOpen(true)}
+              className="flex items-center gap-2 whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-bold text-blue-700 hover:bg-blue-100"
+            >
+              <PackagePlus size={16} />
+              <span className="hidden sm:inline">Nouveau produit</span>
+            </button>
             </div>
 
             {lines.length === 0 ? (
@@ -683,6 +708,15 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId,
           </button>
         </div>
       </div>
+
+      <QuickProductModal
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        initialSearch={search}
+        pharmacyId={pharmacyId}
+        branchId={branchId}
+        onCreated={addProduct}
+      />
     </div>
   );
 }
