@@ -1,5 +1,5 @@
 // src/modules/inventory/views/ReportStockView.tsx
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -53,7 +53,8 @@ import {
 import { useAuthStore } from '@/store/useAuthStore';
 import { useSnackbar } from 'notistack';
 import api from '@/api/client';
-import { formatCurrency } from '@/utils/formatters';
+import { formatMoney, normalizeCurrency } from '@/modules/formatters';
+import { usePharmacyConfig } from '@/hooks/usePharmacyConfig';
 
 // Types
 interface Product {
@@ -70,8 +71,18 @@ interface Product {
   pharmacy_id?: string;
   expiry_date?: string;
   stock_status?: string;
+  /** Devise du produit (FC, CDF, USD, EUR) – définie par le serveur */
+  currency?: string;
   is_active: boolean;
 }
+
+interface CurrencyTotals {
+  purchase: number;
+  selling: number;
+  profit: number;
+}
+
+type TotalsByCurrency = Record<string, CurrencyTotals>;
 
 interface CategoryStats {
   categoryName: string;
@@ -80,6 +91,8 @@ interface CategoryStats {
   totalSellingValue: number;
   totalProfit: number;
   productCount: number;
+  /** Totaux par devise : on n'additionne jamais des FC avec des USD ou des EUR */
+  totalsByCurrency: TotalsByCurrency;
   products: Product[];
 }
 
@@ -112,6 +125,7 @@ interface ReportData {
     totalSellingValue: number;
     totalProfit: number;
     productCount: number;
+    byCurrency: TotalsByCurrency;
   };
 }
 
@@ -119,6 +133,56 @@ interface ReportStockViewProps {
   pharmacyId?: string;
   branchId?: string;
 }
+
+// Cumule un montant dans le total de sa devise
+const addToTotals = (
+  totals: TotalsByCurrency,
+  currency: string,
+  purchase: number,
+  selling: number,
+) => {
+  if (!totals[currency]) totals[currency] = { purchase: 0, selling: 0, profit: 0 };
+  totals[currency].purchase += purchase;
+  totals[currency].selling += selling;
+  totals[currency].profit += selling - purchase;
+};
+
+const sortedTotals = (totals: TotalsByCurrency) =>
+  Object.entries(totals).sort(([a], [b]) => a.localeCompare(b));
+
+// Version texte : "12 500 FC + $120.00" (une entrée par devise)
+const formatTotals = (totals: TotalsByCurrency, field: keyof CurrencyTotals): string => {
+  const entries = sortedTotals(totals);
+  if (entries.length === 0) return formatMoney(0);
+  return entries.map(([cur, t]) => formatMoney(t[field], cur)).join(' + ');
+};
+
+// Version bloc : une ligne par devise (cartes du résumé global)
+const MoneyLines = ({
+  totals,
+  field,
+  variant = 'body2',
+  color,
+}: {
+  totals: TotalsByCurrency;
+  field: keyof CurrencyTotals;
+  variant?: 'body2' | 'h6';
+  color?: string;
+}) => {
+  const entries = sortedTotals(totals);
+  if (entries.length === 0) {
+    return <Typography variant={variant} sx={{ color }}>{formatMoney(0)}</Typography>;
+  }
+  return (
+    <>
+      {entries.map(([cur, t]) => (
+        <Typography key={cur} variant={variant} sx={{ color }}>
+          {formatMoney(t[field], cur)}
+        </Typography>
+      ))}
+    </>
+  );
+};
 
 const StyledTableCell = styled(TableCell)(({ theme }) => ({
   fontSize: '0.75rem',
@@ -229,7 +293,7 @@ const CategorySection = React.memo(({
             {category.productCount} produits | {category.totalQuantity} unités
           </Typography>
           <Typography variant="body2" sx={{ fontWeight: 'bold', color: 'success.main' }}>
-            Profit: {formatCurrency(category.totalProfit)}
+            Profit: {formatTotals(category.totalsByCurrency, 'profit')}
           </Typography>
           {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
         </Box>
@@ -272,12 +336,12 @@ const CategorySection = React.memo(({
                         )}
                       </StyledTableCell>
                       <StyledTableCell align="right">{product.quantity || 0}</StyledTableCell>
-                      <StyledTableCell align="right">{formatCurrency(product.purchase_price || 0)}</StyledTableCell>
-                      <StyledTableCell align="right">{formatCurrency(product.selling_price || 0)}</StyledTableCell>
-                      <StyledTableCell align="right">{formatCurrency(purchaseValue)}</StyledTableCell>
-                      <StyledTableCell align="right">{formatCurrency(sellingValue)}</StyledTableCell>
+                      <StyledTableCell align="right">{formatMoney(product.purchase_price || 0, product.currency)}</StyledTableCell>
+                      <StyledTableCell align="right">{formatMoney(product.selling_price || 0, product.currency)}</StyledTableCell>
+                      <StyledTableCell align="right">{formatMoney(purchaseValue, product.currency)}</StyledTableCell>
+                      <StyledTableCell align="right">{formatMoney(sellingValue, product.currency)}</StyledTableCell>
                       <StyledTableCell align="right" sx={{ color: profit >= 0 ? '#4CAF50' : '#F44336' }}>
-                        {formatCurrency(profit)}
+                        {formatMoney(profit, product.currency)}
                       </StyledTableCell>
                       <StyledTableCell align="center">
                         {category.categoryName === 'Sans catégorie' && (
@@ -329,13 +393,13 @@ const CategorySection = React.memo(({
           {/* Total de la catégorie */}
           <Box sx={{ mt: 2, p: 1.5, bgcolor: '#F5F5F5', borderRadius: 1, display: 'flex', justifyContent: 'flex-end', gap: 3, flexWrap: 'wrap' }}>
             <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
-              Total achat: {formatCurrency(category.totalPurchaseValue)}
+              Total achat: {formatTotals(category.totalsByCurrency, 'purchase')}
             </Typography>
             <Typography variant="body2" sx={{ fontWeight: 'bold' }}>
-              Total vente: {formatCurrency(category.totalSellingValue)}
+              Total vente: {formatTotals(category.totalsByCurrency, 'selling')}
             </Typography>
             <Typography variant="body2" sx={{ fontWeight: 'bold', color: '#4CAF50' }}>
-              Profit: {formatCurrency(category.totalProfit)}
+              Profit: {formatTotals(category.totalsByCurrency, 'profit')}
             </Typography>
           </Box>
         </Box>
@@ -422,6 +486,10 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
   const { user } = useAuthStore();
   const { enqueueSnackbar } = useSnackbar();
   const theme = useTheme();
+  const { primaryCurrency } = usePharmacyConfig(pharmacyId);
+  // Ref : évite de recharger tout le stock quand la config de la pharmacie arrive
+  const fallbackCurrencyRef = useRef<string>(primaryCurrency);
+  fallbackCurrencyRef.current = primaryCurrency;
 
   const [loading, setLoading] = useState(true);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
@@ -448,8 +516,12 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
     currentUser: any
   ): ReportData => {
     const categoryMap = new Map<string, CategoryStats>();
+    const globalByCurrency: TotalsByCurrency = {};
 
-    productsList.forEach(product => {
+    productsList.forEach(rawProduct => {
+      // Devise propre au produit ; repli sur la devise principale de la pharmacie
+      const currency = normalizeCurrency(rawProduct.currency ?? fallbackCurrencyRef.current);
+      const product: Product = { ...rawProduct, currency };
       const quantity = product.quantity || 0;
       const purchaseValue = quantity * (product.purchase_price || 0);
       const sellingValue = quantity * (product.selling_price || 0);
@@ -466,6 +538,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
           totalSellingValue: 0,
           totalProfit: 0,
           productCount: 0,
+          totalsByCurrency: {},
           products: [],
         });
       }
@@ -476,7 +549,9 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
       stats.totalSellingValue += sellingValue;
       stats.totalProfit += profit;
       stats.productCount += 1;
-      stats.products.push({ ...product });
+      addToTotals(stats.totalsByCurrency, currency, purchaseValue, sellingValue);
+      addToTotals(globalByCurrency, currency, purchaseValue, sellingValue);
+      stats.products.push(product);
     });
 
     let uncategorized: CategoryStats | null = null;
@@ -498,6 +573,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
       totalSellingValue: categoriesArray.reduce((sum, c) => sum + c.totalSellingValue, 0) + (uncategorized?.totalSellingValue || 0),
       totalProfit: categoriesArray.reduce((sum, c) => sum + c.totalProfit, 0) + (uncategorized?.totalProfit || 0),
       productCount: productsList.length,
+      byCurrency: globalByCurrency,
     };
 
     return {
@@ -527,6 +603,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
         totalSellingValue: 0,
         totalProfit: 0,
         productCount: 0,
+        totalsByCurrency: {},
         products: [],
       },
       globalTotals,
@@ -654,6 +731,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
           totalSellingValue: cat.totalSellingValue,
           totalProfit: cat.totalProfit,
           productCount: cat.productCount,
+          totalsByCurrency: cat.totalsByCurrency,
           products: cat.products.slice(0, 500).map(p => ({  // Limiter pour le PDF
             id: p.id,
             name: p.name,
@@ -661,6 +739,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
             quantity: p.quantity,
             purchase_price: p.purchase_price,
             selling_price: p.selling_price,
+            currency: p.currency,
             category: p.category
           }))
         })),
@@ -888,7 +967,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
                 <CardContent>
                   <MoneyIcon color="success" />
                   <Typography variant="caption" component="div">Valeur achat</Typography>
-                  <Typography variant="body2">{formatCurrency(reportData.globalTotals.totalPurchaseValue)}</Typography>
+                  <MoneyLines totals={reportData.globalTotals.byCurrency} field="purchase" />
                 </CardContent>
               </Card>
             </Grid>
@@ -897,7 +976,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
                 <CardContent>
                   <MoneyIcon color="info" />
                   <Typography variant="caption" component="div">Valeur vente</Typography>
-                  <Typography variant="body2">{formatCurrency(reportData.globalTotals.totalSellingValue)}</Typography>
+                  <MoneyLines totals={reportData.globalTotals.byCurrency} field="selling" />
                 </CardContent>
               </Card>
             </Grid>
@@ -906,9 +985,7 @@ export default function ReportStockView({ pharmacyId, branchId }: ReportStockVie
                 <CardContent>
                   <TrendingUpIcon sx={{ color: '#2E7D32' }} />
                   <Typography variant="caption" component="div">Profit potentiel</Typography>
-                  <Typography variant="h6" sx={{ color: '#2E7D32' }}>
-                    {formatCurrency(reportData.globalTotals.totalProfit)}
-                  </Typography>
+                  <MoneyLines totals={reportData.globalTotals.byCurrency} field="profit" variant="h6" color="#2E7D32" />
                 </CardContent>
               </Card>
             </Grid>
