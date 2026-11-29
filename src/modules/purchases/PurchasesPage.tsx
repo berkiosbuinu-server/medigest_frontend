@@ -80,6 +80,7 @@ export default function PurchasesPage() {
           payment_status: paymentFilter || undefined,
         },
         pharmacyId,
+        branchId,
       ),
     // On attend que le contexte (branche / pharmacie) soit résolu ; sans pharmacie explicite l'API utilise la pharmacie principale
     enabled: !contextLoading,

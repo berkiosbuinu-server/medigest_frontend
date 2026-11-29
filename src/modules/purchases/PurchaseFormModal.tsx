@@ -240,7 +240,7 @@ export default function PurchaseFormModal({ open, onClose, pharmacyId, branchId,
         })),
       };
 
-      const purchase = await purchaseService.create(payload, pharmacyId);
+      const purchase = await purchaseService.create(payload, pharmacyId, branchId);
 
       // Achat à crédit : création de la dette fournisseur (échec non bloquant, l'achat existe déjà)
       let creditError: string | null = null;

@@ -155,23 +155,30 @@ export const generatePurchaseReference = (date: Date = new Date()): string => {
 // API
 // ---------------------------------------------------------------------------
 
-/** Pharmacie de la branche active, envoyée explicitement (l'API retombe sinon sur la pharmacie principale). */
-const scope = (pharmacyId?: string) =>
-  pharmacyId ? { headers: { 'X-Pharmacy-ID': pharmacyId } } : {};
+/**
+ * Pharmacie + branche actives, envoyées explicitement : le serveur filtre les achats
+ * (et contrôle les produits) sur la branche de l'en-tête X-Branch-ID.
+ */
+const scope = (pharmacyId?: string, branchId?: string) => {
+  const headers: Record<string, string> = {};
+  if (pharmacyId) headers['X-Pharmacy-ID'] = pharmacyId;
+  if (branchId) headers['X-Branch-ID'] = branchId;
+  return Object.keys(headers).length ? { headers } : {};
+};
 
 export const purchaseService = {
-  async list(params?: PurchaseListParams, pharmacyId?: string): Promise<Purchase[]> {
-    const { data } = await api.get('/purchases/', { params: clean(params), ...scope(pharmacyId) });
+  async list(params?: PurchaseListParams, pharmacyId?: string, branchId?: string): Promise<Purchase[]> {
+    const { data } = await api.get('/purchases/', { params: clean(params), ...scope(pharmacyId, branchId) });
     return Array.isArray(data) ? data : [];
   },
 
-  async get(id: string): Promise<Purchase> {
-    const { data } = await api.get(`/purchases/${id}`);
+  async get(id: string, pharmacyId?: string, branchId?: string): Promise<Purchase> {
+    const { data } = await api.get(`/purchases/${id}`, scope(pharmacyId, branchId));
     return data;
   },
 
-  async create(payload: PurchaseCreateInput, pharmacyId?: string): Promise<Purchase> {
-    const { data } = await api.post('/purchases/', payload, scope(pharmacyId));
+  async create(payload: PurchaseCreateInput, pharmacyId?: string, branchId?: string): Promise<Purchase> {
+    const { data } = await api.post('/purchases/', payload, scope(pharmacyId, branchId));
     return data;
   },
 
