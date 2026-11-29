@@ -51,6 +51,7 @@ import BranchSelectionPage from '@/pages/BranchSelectionPage';
 import ControlPage from '@/pages/ControlPage';
 import BranchWelcomePage from '@/pages/BranchWelcomePage';
 import CashRegisterPage from '@/modules/cash-register/CashRegisterPage';
+import PurchasesPage from '@/modules/purchases/PurchasesPage';
 
 // ========== COMPOSANTS WRAPPERS ==========
 
@@ -350,6 +351,10 @@ export default function AppRoutes() {
       
       <Route path="/inventaire" element={<AdminLayout />}>
         <Route index element={<InventoryWrapper />} />
+      </Route>
+      
+      <Route path="/purchases" element={<AdminLayout />}>
+        <Route index element={<PurchasesPage />} />
       </Route>
       
       <Route path="/transfers" element={<AdminLayout />}>

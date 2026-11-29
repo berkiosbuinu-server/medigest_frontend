@@ -22,7 +22,7 @@ export const ROUTE_CONFIG = {
     default: '/bienvenue',
   },
   roleAllowedRoutes: {
-    admin: ['/dashboard', '/bienvenue', '/settings', '/stock', '/inventaire', '/transfers', '/returns', '/monitoring', '/finance', '/capital', '/expenses', '/profits', '/suppliers', '/clients', '/users', '/reports', '/factures', '/historique', '/rapports'],
+    admin: ['/dashboard', '/bienvenue', '/settings', '/stock', '/inventaire', '/purchases', '/transfers', '/returns', '/monitoring', '/finance', '/capital', '/expenses', '/profits', '/suppliers', '/clients', '/users', '/reports', '/factures', '/historique', '/rapports'],
     seller: ['/vendor-pos', '/vendor-pos/stock-report'],
   },
 } as const;

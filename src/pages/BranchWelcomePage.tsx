@@ -84,7 +84,7 @@ const ACTIONS: ActionCard[] = [
     href: '/purchases',
     icon: ShoppingBag,
     color: 'bg-amber-100 text-amber-600',
-    roles: ['admin', 'gestionnaire', 'stockiste'],
+    roles: ['admin', 'gestionnaire', 'pharmacien', 'stockiste'],
   },
   {
     label: 'Finance',

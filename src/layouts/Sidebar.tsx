@@ -140,7 +140,7 @@ const menuGroups: MenuGroup[] = [
         }
       },
       { icon: <ClipboardList size={20}/>, label: 'Inventaire physique', href: '/inventaire', roles: ["admin", "gestionnaire", "pharmacien", "stockiste"] },
-      { icon: <ShoppingBag size={20}/>, label: 'Achats', href: '/purchases', roles: ["admin", "gestionnaire", "stockiste"] },
+      { icon: <ShoppingBag size={20}/>, label: 'Achats', href: '/purchases', roles: ["admin", "gestionnaire", "pharmacien", "stockiste"] },
       { icon: <ArrowLeftRight size={20}/>, label: 'Transferts', href: '/transfers', roles: ["admin", "gestionnaire", "stockiste"] },
       { icon: <RotateCcw size={20}/>, label: 'Retours', href: '/returns', roles: ["admin", "pharmacien", "gestionnaire"] },
       { icon: <TruckIcon size={20}/>, label: 'Livraisons', href: '/deliveries', roles: ["admin", "gestionnaire", "pharmacien"] }
