@@ -14,6 +14,8 @@ import {
   Filter,
   FileText,
   AlertTriangle,
+  Bell,
+  CheckCircle2,
   Grid,
   List,
   Maximize2,
@@ -46,7 +48,7 @@ import { formatNumber, formatDate } from '@/utils/formatters';
 // ===========================================================================
 
 type DateRange = 'today' | 'week' | 'month' | 'quarter' | 'year' | 'custom';
-type Tab = 'overview' | 'sales' | 'products' | 'inventory' | 'expenses' | 'analytics' | 'logs';
+type Tab = 'overview' | 'sales' | 'products' | 'inventory' | 'expenses' | 'analytics' | 'alerts' | 'logs';
 type Buckets = Record<string, CurrencyBucket>;
 
 interface BranchRow {
@@ -513,7 +515,7 @@ const Monitoring = ({ tenantId }: MonitoringProps) => {
               ? dashboardService.getCurrencySummary({ branch_id: bid, ...prevRange })
               : Promise.resolve(null),
             dashboardService.getDashboardStats({ branch_id: bid }),
-            dashboardService.getAlerts({ branch_id: bid, limit: 5 }),
+            dashboardService.getAlerts({ branch_id: bid, limit: 50 }),
           ]);
           return { branch, summary, previous, stats, alertsRes };
         }),
@@ -550,7 +552,7 @@ const Monitoring = ({ tenantId }: MonitoringProps) => {
       }
 
       setBranchData(rows);
-      setAlerts(alertRows.slice(0, 8));
+      setAlerts(alertRows);
       setError(attempts > 0 && failures === attempts ? 'Erreur lors du chargement des données' : null);
       setInitialLoading(false);
       setRefreshing(false);
@@ -891,6 +893,7 @@ const Monitoring = ({ tenantId }: MonitoringProps) => {
     { id: 'inventory', label: 'Inventaire', icon: <ClipboardList className="w-4 h-4" /> },
     { id: 'expenses', label: 'Dépenses', icon: <TrendingDown className="w-4 h-4" /> },
     { id: 'analytics', label: 'Analyses', icon: <PieChart className="w-4 h-4" /> },
+    { id: 'alerts', label: 'Alertes', icon: <Bell className="w-4 h-4" /> },
     { id: 'logs', label: "Journal d'activité", icon: <FileText className="w-4 h-4" /> },
   ];
 
@@ -973,6 +976,11 @@ const Monitoring = ({ tenantId }: MonitoringProps) => {
                   <div className="flex items-center gap-2">
                     {t.icon}
                     {t.label}
+                    {t.id === 'alerts' && alerts.length > 0 && (
+                      <span className="min-w-5 h-5 px-1.5 inline-flex items-center justify-center rounded-full bg-red-600 text-white text-xs font-semibold">
+                        {alerts.length}
+                      </span>
+                    )}
                   </div>
                 </button>
               ))}
@@ -1098,27 +1106,6 @@ const Monitoring = ({ tenantId }: MonitoringProps) => {
               </div>
             )}
           </div>
-
-          {/* Alertes */}
-          {alerts.length > 0 && (
-            <div className="mb-6 space-y-2">
-              {alerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className={`flex items-center gap-3 p-4 rounded-xl border ${
-                    alert.type === 'danger'
-                      ? 'bg-red-50 border-red-200 text-red-700'
-                      : alert.type === 'warning'
-                        ? 'bg-yellow-50 border-yellow-200 text-yellow-700'
-                        : 'bg-blue-50 border-blue-200 text-blue-700'
-                  }`}
-                >
-                  <AlertTriangle className="w-5 h-5 shrink-0" />
-                  <p className="text-sm flex-1">{alert.message}</p>
-                </div>
-              ))}
-            </div>
-          )}
 
           {/* ============================ VUE D'ENSEMBLE ============================ */}
           {selectedTab === 'overview' && (
@@ -1657,6 +1644,54 @@ const Monitoring = ({ tenantId }: MonitoringProps) => {
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ============================ ALERTES ============================ */}
+          {selectedTab === 'alerts' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {([
+                  ['danger', 'Critiques', 'text-red-600'],
+                  ['warning', 'Avertissements', 'text-yellow-600'],
+                  ['info', 'Informations', 'text-blue-600'],
+                ] as const).map(([type, label, color]) => (
+                  <div key={type} className={CARD}>
+                    <p className="text-sm text-slate-500">{label}</p>
+                    <p className={`text-2xl font-bold mt-1 ${color}`}>
+                      {alerts.filter((a) => a.type === type).length}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {alerts.length === 0 ? (
+                <div className={`${CARD} flex flex-col items-center justify-center py-12 text-center`}>
+                  <CheckCircle2 className="w-10 h-10 text-green-500 mb-3" />
+                  <p className="text-slate-700 font-medium">Aucune alerte active</p>
+                  <p className="text-sm text-slate-500">Tout est en ordre pour le moment.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {[...alerts]
+                    .sort((a, b) => ({ danger: 0, warning: 1, info: 2 })[a.type] - ({ danger: 0, warning: 1, info: 2 })[b.type])
+                    .map((alert) => (
+                      <div
+                        key={alert.id}
+                        className={`flex items-center gap-3 p-4 rounded-xl border ${
+                          alert.type === 'danger'
+                            ? 'bg-red-50 border-red-200 text-red-700'
+                            : alert.type === 'warning'
+                              ? 'bg-yellow-50 border-yellow-200 text-yellow-700'
+                              : 'bg-blue-50 border-blue-200 text-blue-700'
+                        }`}
+                      >
+                        <AlertTriangle className="w-5 h-5 shrink-0" />
+                        <p className="text-sm flex-1">{alert.message}</p>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
           )}
 
