@@ -56,6 +56,7 @@ export const TXT = {
     services: t('Nos services', 'Our services', 'Servicios'),
     training: t('Formations', 'Training', 'Formaciones'),
     pricing: t('Tarifs', 'Pricing', 'Precios'),
+    download: t('Télécharger', 'Download', 'Descargar'),
     login: t('Se connecter', 'Log in', 'Iniciar sesión'),
     signup: t('Créer un compte', 'Create an account', 'Crear una cuenta'),
     menu: t('Menu', 'Menu', 'Menú'),

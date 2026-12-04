@@ -4,17 +4,23 @@ import { Menu, X, Globe } from 'lucide-react';
 import NewsTicker from '@/components/NewsTicker';
 import { LANGS, TXT, tr, useLang } from './i18n';
 
+/** Site de téléchargement externe (s'ouvre directement, sans page interne). */
+const DOWNLOAD_URL = 'https://download.medigestpro.net';
+
 /** Navigation + pied de page communs aux pages publiques (accueil, services, tarifs). */
 export default function PublicShell({ children }: { children: ReactNode }) {
   const [lang, setLang] = useLang();
   const [open, setOpen] = useState(false);
 
-  const links = [
+  const links: { to: string; label: string; end?: boolean }[] = [
     { to: '/', label: tr(TXT.nav.home, lang), end: true },
     { to: '/services', label: tr(TXT.nav.services, lang) },
     { to: '/formations', label: tr(TXT.nav.training, lang) },
     { to: '/tarifs', label: tr(TXT.nav.pricing, lang) },
   ];
+  const downloadLabel = tr(TXT.nav.download, lang);
+  const externalLinkCls =
+    'px-3 py-2 rounded-lg text-sm font-semibold transition-colors text-slate-600 hover:text-slate-900 hover:bg-slate-100';
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
@@ -55,6 +61,9 @@ export default function PublicShell({ children }: { children: ReactNode }) {
                 {l.label}
               </NavLink>
             ))}
+            <a href={DOWNLOAD_URL} className={externalLinkCls}>
+              {downloadLabel}
+            </a>
           </nav>
 
           <div className="hidden md:flex items-center gap-3">
@@ -88,6 +97,13 @@ export default function PublicShell({ children }: { children: ReactNode }) {
                 {l.label}
               </NavLink>
             ))}
+            <a
+              href={DOWNLOAD_URL}
+              className={`${externalLinkCls} block`}
+              onClick={() => setOpen(false)}
+            >
+              {downloadLabel}
+            </a>
             <div className="pt-2 flex flex-col gap-2">
               <LangSwitch />
               <Link
@@ -130,6 +146,11 @@ export default function PublicShell({ children }: { children: ReactNode }) {
                   <Link to={l.to} className="hover:text-white">{l.label}</Link>
                 </li>
               ))}
+              <li>
+                <a href={DOWNLOAD_URL} className="hover:text-white">
+                  {downloadLabel}
+                </a>
+              </li>
             </ul>
           </div>
           <div>
