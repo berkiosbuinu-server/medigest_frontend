@@ -191,7 +191,10 @@ export default function Historique() {
     const loadCategories = async () => {
       try {
         const response = await api.get('/categories');
-        const categoriesData = response.data?.data || response.data || [];
+      // L'API peut retourner directement un tableau ou l'envelopper dans data.
+      const payload = response.data?.data ?? response.data?.categories ?? response.data;
+
+        const categoriesData = payload;
         if (Array.isArray(categoriesData)) {
           setCategories(categoriesData.map((cat: any) => ({ id: cat.id, name: cat.name })));
         }

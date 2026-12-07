@@ -7,8 +7,11 @@ import axios, {
 } from 'axios';
 import { useAuthStore } from '@/store/useAuthStore';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.trim() || 'http://localhost:8000/api/v1';
+// URL unique de l'API : retire les slashs finaux pour éviter les URLs
+// accidentelles du type /api/v1//categories.
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL?.trim() || 'http://localhost:8000/api/v1'
+).replace(/\/+$/, '');
 
 const ACCESS_TOKEN_KEY = 'access_token';
 const REFRESH_TOKEN_KEY = 'refresh_token';
@@ -20,10 +23,12 @@ type RetryableRequestConfig = InternalAxiosRequestConfig & {
 const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 120000,
+  // Ne pas imposer Content-Type sur les GET : cela déclenche inutilement
+  // une pré-requête CORS OPTIONS sur les navigateurs.
   headers: {
-    'Content-Type': 'application/json',
     Accept: 'application/json',
   },
+  withCredentials: false,
 });
 
 // ============================================================
@@ -140,6 +145,15 @@ const isPublicRoute = (url?: string): boolean => {
 // ============================================================
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    // Content-Type n'est nécessaire que pour les requêtes avec corps JSON.
+    // Sur GET/HEAD/OPTIONS, le supprimer évite une pré-requête CORS superflue.
+    const method = (config.method || 'get').toLowerCase();
+    if (['get', 'head', 'options'].includes(method)) {
+      delete config.headers['Content-Type'];
+    } else if (config.data !== undefined && !config.headers['Content-Type']) {
+      config.headers['Content-Type'] = 'application/json';
+    }
+
     // Récupérer le token À CHAQUE REQUÊTE
     const token = getToken();
     
@@ -166,23 +180,39 @@ api.interceptors.request.use(
       console.log(`   ℹ️ Route publique - pas de token requis`);
     }
     
-    // Headers additionnels
+    // Headers additionnels. La liste des catégories est tenant-scoped par
+    // le token et ne doit pas recevoir des identifiants de branche/pharmacie :
+    // cela évite des headers CORS inutiles pour le chargement des listes.
+    const requestPath = (config.url || '').split('?')[0].toLowerCase();
+    const isCategoryLookup =
+      /(^|\/)categories(?:\/|$)/.test(requestPath);
+
     try {
       const state = useAuthStore.getState();
-      const pharmacyId = state.getCurrentPharmacyId();
-      if (pharmacyId) {
-        config.headers['X-Pharmacy-ID'] = pharmacyId;
-      }
-      // Contexte métier explicite : l'admin global choisit sa branche.
-      // Ne jamais déduire automatiquement une branche depuis son profil.
-      const activeBranchId = localStorage.getItem('active_branch_id');
-      if (activeBranchId) {
-        config.headers['X-Branch-ID'] = activeBranchId;
+      if (!isCategoryLookup) {
+        const pharmacyId = state.getCurrentPharmacyId();
+        if (pharmacyId) {
+          config.headers['X-Pharmacy-ID'] = pharmacyId;
+        } else {
+          delete config.headers['X-Pharmacy-ID'];
+        }
+
+        // Contexte métier explicite : l'admin global choisit sa branche.
+        const activeBranchId = localStorage.getItem('active_branch_id');
+        if (activeBranchId) {
+          config.headers['X-Branch-ID'] = activeBranchId;
+        } else {
+          delete config.headers['X-Branch-ID'];
+        }
+        if (state.tenantId) {
+          config.headers['X-Tenant-ID'] = state.tenantId;
+        } else {
+          delete config.headers['X-Tenant-ID'];
+        }
       } else {
+        delete config.headers['X-Pharmacy-ID'];
         delete config.headers['X-Branch-ID'];
-      }
-      if (state.tenantId) {
-        config.headers['X-Tenant-ID'] = state.tenantId;
+        delete config.headers['X-Tenant-ID'];
       }
     } catch (e) {
       // Ignorer les erreurs de lecture du store
