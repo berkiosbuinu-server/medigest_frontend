@@ -142,7 +142,7 @@ interface ProductSummary {
 
 type UserViewTab = 'details' | 'stats' | 'summary';
 
-type ViewMode = 'sales' | 'users' | 'branches' | 'analytics' | 'categories';
+type ViewMode = 'sales' | 'users' | 'branches' | 'analytics' | 'categories' | 'returns' | 'exchanges';
 type PeriodType = 'today' | 'week' | 'month' | 'year' | 'custom';
 
 const MONTHS_FR = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
@@ -176,6 +176,8 @@ export default function Historique() {
   const [selectedBranchId, setSelectedBranchId] = useState<string>('all');
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [returnRecords, setReturnRecords] = useState<any[]>([]);
+  const [exchangeRecords, setExchangeRecords] = useState<any[]>([]);
   
   // Nouveaux states pour l'onglet utilisateur
   const [userViewTab, setUserViewTab] = useState<UserViewTab>('details');
@@ -208,6 +210,14 @@ export default function Historique() {
     setLoading(true);
     try {
       await fetchSales();
+      if (isOnline) {
+        const response = await api.get('/returns', { params: { limit: 500, sort_by: 'created_at', sort_order: 'desc' } });
+        const rows = response.data?.data || [];
+        const normalized = rows.map((row: any) => ({ ...(row.return || row), items: row.items || row.return?.items || [] }));
+        const isExchange = (item: any) => item.meta_data?.operation === 'exchange' || String(item.notes || '').toLowerCase().includes('échange');
+        setReturnRecords(normalized.filter((item: any) => !isExchange(item) && item.status === 'processed' && item.stock_restored === true));
+        setExchangeRecords(normalized.filter((item: any) => isExchange(item) && item.status === 'processed'));
+      }
       if (isOnline && pendingCount > 0) {
         await syncPendingSales();
       }
@@ -228,6 +238,12 @@ export default function Historique() {
     try {
       await fetchSales();
       if (isOnline) {
+        const response = await api.get('/returns', { params: { limit: 500, sort_by: 'created_at', sort_order: 'desc' } });
+        const rows = response.data?.data || [];
+        const normalized = rows.map((row: any) => ({ ...(row.return || row), items: row.items || row.return?.items || [] }));
+        const isExchange = (item: any) => item.meta_data?.operation === 'exchange' || String(item.notes || '').toLowerCase().includes('échange');
+        setReturnRecords(normalized.filter((item: any) => !isExchange(item) && item.status === 'processed' && item.stock_restored === true));
+        setExchangeRecords(normalized.filter((item: any) => isExchange(item) && item.status === 'processed'));
         await syncPendingSales();
       }
       toast({ title: "Succès", description: "Historique mis à jour" });
@@ -1179,7 +1195,21 @@ export default function Historique() {
           <button onClick={() => setViewMode('analytics')} className={`px-4 py-2 font-semibold transition-colors ${viewMode === 'analytics' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>
             📊 Analyses
           </button>
+          <button onClick={() => setViewMode('returns')} className={`px-4 py-2 font-semibold transition-colors ${viewMode === 'returns' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>
+            ↩️ Produits retournés ({returnRecords.length})
+          </button>
+          <button onClick={() => setViewMode('exchanges')} className={`px-4 py-2 font-semibold transition-colors ${viewMode === 'exchanges' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}>
+            🔄 Échanges ({exchangeRecords.length})
+          </button>
         </div>
+
+        {(viewMode === 'returns' || viewMode === 'exchanges') && (() => {
+          const records = viewMode === 'returns' ? returnRecords : exchangeRecords;
+          return <section className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
+            <div className="border-b border-slate-100 p-4"><h2 className="text-lg font-black text-slate-800">{viewMode === 'returns' ? 'Historique des produits retournés au stock' : 'Historique des échanges'}</h2></div>
+            {records.length === 0 ? <div className="p-10 text-center text-slate-400">Aucune opération enregistrée</div> : <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-slate-50 text-left text-slate-500"><tr><th className="p-3">Référence</th><th className="p-3">Date / heure</th><th className="p-3">Client</th><th className="p-3">Utilisateur</th><th className="p-3">Produits</th><th className="p-3">Montant</th><th className="p-3">Statut</th></tr></thead><tbody>{records.map((record: any) => <tr key={record.id} className="border-t border-slate-100"><td className="p-3 font-semibold">{record.return_number || record.reference || '—'}</td><td className="p-3">{record.created_at ? new Date(record.created_at).toLocaleString('fr-FR') : '—'}</td><td className="p-3">{record.customer_name || 'Client comptant'}</td><td className="p-3">{record.created_by_name || record.created_by || '—'}</td><td className="p-3">{(record.items || []).map((item: any) => `${item.product_name || item.product_code || 'Produit'} × ${item.quantity}`).join(', ') || record.notes || '—'}</td><td className="p-3 font-bold">{formatPrice(Number(record.total_amount || 0), record.currency || 'FC')}</td><td className="p-3">{record.status === 'processed' ? 'Traité' : record.status || '—'}</td></tr>)}</tbody></table></div>}
+          </section>;
+        })()}
 
         {/* Vue Ventes */}
         {viewMode === 'sales' && (

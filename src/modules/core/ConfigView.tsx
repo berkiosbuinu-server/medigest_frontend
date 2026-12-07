@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/useAuthStore';
 import api from '@/api/client';
+import InventorySnapshotSettings from '@/modules/inventory/components/InventorySnapshotSettings';
 import { useTimezoneWithConverter } from '@/hooks/useTimezone';
 import { toast } from 'sonner';
 import {
@@ -454,7 +455,7 @@ const ConfigView: React.FC = () => {
     if (!pharmacyId) return;
     try {
       await configApi.updatePharmacyConfig(pharmacyId, updates);
-      toast.success('Configuration sauvegardée');
+      toast.success('Paramètres sauvegardés avec succès.');
       queryClient.invalidateQueries({ queryKey: ['pharmacy-config'] });
     } catch (error) {
       console.error('Erreur sauvegarde:', error);
@@ -472,7 +473,7 @@ const ConfigView: React.FC = () => {
       } else {
         await configApi.updatePharmacyWorkingHours(pharmacyId, workingHours);
       }
-      toast.success('Horaires de service sauvegardés');
+      toast.success('Paramètres sauvegardés avec succès. Horaires de service mis à jour.');
     } catch (error) {
       console.error('Erreur sauvegarde horaires:', error);
       toast.error('Erreur lors de la sauvegarde');
@@ -794,6 +795,10 @@ const ConfigView: React.FC = () => {
           <TabsTrigger value="inventory" className="gap-2">
             <Package className="h-4 w-4" />
             Stock
+          </TabsTrigger>
+          <TabsTrigger value="inventory-snapshots" className="gap-2">
+            <Clock className="h-4 w-4" />
+            Inventaires automatiques
           </TabsTrigger>
           <TabsTrigger value="general" className="gap-2">
             <Building2 className="h-4 w-4" />
@@ -1849,6 +1854,9 @@ const ConfigView: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="inventory-snapshots">
+          <InventorySnapshotSettings />
         </TabsContent>
       </Tabs>
     </div>

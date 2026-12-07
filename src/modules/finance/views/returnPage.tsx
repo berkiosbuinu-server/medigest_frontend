@@ -42,6 +42,7 @@ import {
   Cancel as RejectIcon,
   PlayArrow as ProcessIcon,
   Close as CloseIcon,
+  Print as PrintIcon,
 } from '@mui/icons-material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
@@ -269,6 +270,17 @@ const ReturnPage: React.FC = () => {
   const showNotification = useCallback((message: string, severity: 'success' | 'error' | 'info' | 'warning') => {
     setSnackbar({ open: true, message, severity });
   }, []);
+
+  const printReturnInvoice = useCallback((record: Return) => {
+    const popup = window.open('', '_blank', 'width=800,height=900');
+    if (!popup) {
+      showNotification("Autorisez les fenêtres contextuelles pour imprimer la facture de retour.", 'warning');
+      return;
+    }
+    const rows = (record.items || []).map(item => `<tr><td>${String(item.product_name || '').replace(/[<>&]/g, '')}</td><td>${item.quantity}</td><td>${formatMoney(item.unit_price, record.currency)}</td><td>${formatMoney(item.total, record.currency)}</td></tr>`).join('');
+    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Facture retour ${record.return_number}</title><style>body{font:14px Arial,sans-serif;padding:32px;color:#222}h1{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border:1px solid #ddd;padding:10px;text-align:left}th{background:#f3f4f6}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:24px}.meta{line-height:1.8}</style></head><body><h1>FACTURE DE RETOUR</h1><p class="meta"><b>N° :</b> ${record.return_number}<br><b>Date :</b> ${format(new Date(record.created_at || record.requested_date), 'dd/MM/yyyy HH:mm')}<br><b>Client :</b> ${String(record.customer_name || 'Client comptant').replace(/[<>&]/g, '')}<br><b>Facture d'origine :</b> ${record.invoice_number || '—'}</p><table><thead><tr><th>Produit</th><th>Quantité</th><th>Prix unitaire</th><th>Montant</th></tr></thead><tbody>${rows}</tbody></table><p class="total">Total retourné : ${formatMoney(record.total_amount, record.currency)}</p><p>Document justificatif de retour de marchandise.</p><script>window.onload=()=>window.print()</script></body></html>`);
+    popup.document.close();
+  }, [showNotification]);
   
   const handleViewDetails = useCallback((returnObj: Return) => {
     setSelectedReturn(returnObj);
@@ -569,8 +581,11 @@ const ReturnPage: React.FC = () => {
                   </Box>
                 </Box>
                 
-                {/* Actions */}
+                {/* Facture client et actions */}
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 3 }}>
+                  <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => printReturnInvoice(selectedReturn)}>
+                    Imprimer la facture de retour
+                  </Button>
                   {selectedReturn.status === 'pending' && (
                     <>
                       <Button variant="outlined" color="error" startIcon={<RejectIcon />} onClick={() => setRejectDialogOpen(true)}>
