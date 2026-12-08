@@ -86,10 +86,7 @@ export default function CategoriesSoldPage() {
     const loadCategories = async () => {
       try {
         const response = await api.get('/categories');
-      // L'API peut retourner directement un tableau ou l'envelopper dans data.
-      const payload = response.data?.data ?? response.data?.categories ?? response.data;
-
-        const categoriesData = payload;
+        const categoriesData = response.data?.data || response.data || [];
         if (Array.isArray(categoriesData)) {
           setCategories(categoriesData.map((cat: any) => ({ id: cat.id, name: cat.name })));
         }

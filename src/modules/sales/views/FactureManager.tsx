@@ -25,6 +25,8 @@ import html2canvas from 'html2canvas';
 import { formatDate, formatDateTime } from '@/utils/formatters';
 import { formatMoney } from '@/modules/formatters';
 import { FacturePrinter } from './FacturePrinter';
+import { printReturnInvoice } from '../utils/returnInvoice';
+import { inventoryService } from '@/services/inventoryService';
 
 // ==================== TYPES ====================
 
@@ -155,12 +157,15 @@ interface ReturnData {
   reason: string;
   restocking_fee_percent?: number;
   return_type?: 'customer' | 'supplier' | 'internal';
+  mode?: 'return' | 'exchange';
+  newProduct?: { id: string; name: string; price: number; quantity: number } | null;
 }
 
 interface ReturnItemCreate {
   product_id: string;
   quantity: number;
-  reason: string;
+  reason?: string;
+  reason_description?: string;
   condition?: string;
   sale_item_id?: string;
   unit_price?: number;
@@ -274,6 +279,8 @@ const FactureManager: React.FC = () => {
   const [saleToPrint, setSaleToPrint] = useState<FacturePrinterSaleData | null>(null);
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [returnData, setReturnData] = useState<ReturnData | null>(null);
+  const [exchangeSearch, setExchangeSearch] = useState('');
+  const [exchangeResults, setExchangeResults] = useState<any[]>([]);
   const [returnProcessing, setReturnProcessing] = useState(false);
 
   // ==================== FONCTIONS API ====================
@@ -523,7 +530,7 @@ const FactureManager: React.FC = () => {
           return {
             product_id: item.product_id,
             quantity: returnItem?.quantity || item.quantity,
-            reason: returnItem?.reason || returnData.reason,
+            reason_description: returnData.reason || undefined,
             condition: returnItem?.condition || 'opened',
             sale_item_id: item.id,
             unit_price: item.unit_price,
@@ -536,7 +543,7 @@ const FactureManager: React.FC = () => {
           returnItems.push({
             product_id: item.product_id,
             quantity: item.quantity,
-            reason: returnData.reason,
+            reason_description: returnData.reason || undefined,
             condition: 'opened',
             sale_item_id: item.id,
             unit_price: item.unit_price,
@@ -545,9 +552,59 @@ const FactureManager: React.FC = () => {
         });
       }
 
+      const currency = selectedSale.currency || 'FC';
+      const reasonText = returnData.reason.trim();
+      const reasonLabel = reasonText || 'Retour client';
+
+      // ---------- ÉCHANGE : un produit rendu contre un autre ----------
+      if (returnData.mode === 'exchange') {
+        const rItem = returnItems[0];
+        const sItem = (selectedSale.items || []).find(i => i.product_id === rItem?.product_id);
+        if (!rItem || !sItem || !returnData.newProduct) {
+          toast({ title: "Échange incomplet", description: "Sélectionnez le produit à rendre et le nouveau produit.", variant: "destructive" });
+          return;
+        }
+        const resp = await api.post('/returns/exchange', {
+          sale_id: selectedSale.id,
+          customer_id: selectedSale.customer_id || null,
+          customer_name: selectedSale.customer_name,
+          customer_phone: selectedSale.customer_phone,
+          returned_product_id: sItem.product_id,
+          returned_product_name: sItem.product_name,
+          returned_quantity: rItem.quantity,
+          returned_condition: rItem.condition || 'opened',
+          return_reason: reasonLabel,
+          sale_item_id: sItem.id,
+          new_product_id: returnData.newProduct.id,
+          new_product_name: returnData.newProduct.name,
+          new_quantity: returnData.newProduct.quantity,
+          payment_method: selectedSale.payment_method || 'cash',
+        }, { params: { branch_id: userBranch.id } });
+        const ex = resp.data;
+        const ro = ex.return_obj || {};
+        const invoiceOk = printReturnInvoice({
+          return_number: ro.return_number, credit_note_number: ro.credit_note_number,
+          invoice_number: ro.invoice_number || selectedSale.invoice_number,
+          customer_name: ro.customer_name || selectedSale.customer_name,
+          user_name: ex.created_by_name, date: ro.return_date || new Date(), currency,
+          total_amount: ro.total_amount, items: ex.items || [], exchange: ex.exchange,
+        });
+        toast({
+          title: "Échange effectué",
+          description: `Échange de la vente ${selectedSale.invoice_number} terminé.${invoiceOk ? '' : ' Autorisez les fenêtres pour imprimer la facture.'}`,
+          variant: "success",
+        });
+        setShowReturnModal(false);
+        setReturnData(null);
+        setSelectedSale(null);
+        await loadSales();
+        return;
+      }
+
+      // ---------- RETOUR : le produit est remis au stock, la vente est annulée ----------
       const returnPayload = {
         return_type: returnData.return_type || 'customer',
-        reason: returnData.reason,
+        reason: 'customer_return',                 // valeur d'énumération attendue par l'API
         sale_id: selectedSale.id,
         invoice_number: selectedSale.invoice_number,
         customer_id: selectedSale.customer_id,
@@ -556,7 +613,7 @@ const FactureManager: React.FC = () => {
         branch_id: userBranch.id,
         items: returnItems,
         restocking_fee_percent: returnData.restocking_fee_percent || 0,
-        notes: `Retour depuis FactureManager - ${new Date().toISOString()}`
+        notes: `Retour depuis FactureManager - ${reasonLabel}`
       };
 
       const response = await api.post('/returns', returnPayload);
@@ -567,17 +624,31 @@ const FactureManager: React.FC = () => {
           await api.put(`/returns/${createdReturn.return_obj.id}/approve`, {
             notes: `Approbation automatique depuis retour de vente`
           });
-          
-          await api.post(`/returns/${createdReturn.return_obj.id}/process`, {
+
+          // Montant remboursé = montant réellement retourné (retour partiel possible)
+          const refund = Number(createdReturn.return_obj.total_amount ?? 0);
+          const processed = await api.post(`/returns/${createdReturn.return_obj.id}/process`, {
             restore_stock: true,
-            refund_amount: selectedSale.total_amount,
+            refund_amount: refund,
             refund_method: selectedSale.payment_method,
             generate_credit_note: true
           });
-          
+
+          // Facture de retour émise à chaque retour
+          const pr = processed.data?.return_obj || createdReturn.return_obj;
+          const invoiceOk = printReturnInvoice({
+            return_number: pr.return_number, credit_note_number: pr.credit_note_number,
+            invoice_number: pr.invoice_number || selectedSale.invoice_number,
+            customer_name: pr.customer_name || selectedSale.customer_name,
+            user_name: processed.data?.created_by_name || createdReturn.created_by_name,
+            date: pr.return_date || new Date(), currency,
+            total_amount: pr.total_amount, refund_amount: pr.refund_amount, refund_method: pr.refund_method,
+            items: processed.data?.items || pr.items || [],
+          });
+
           toast({
             title: "Succès",
-            description: `Le retour de la vente ${selectedSale.invoice_number} a été effectué. Le stock a été restauré.`,
+            description: `Le retour de la vente ${selectedSale.invoice_number} a été effectué. Le stock a été restauré.${invoiceOk ? '' : ' Autorisez les fenêtres pour imprimer la facture.'}`,
             variant: "success"
           });
         } catch (processError) {
@@ -594,7 +665,7 @@ const FactureManager: React.FC = () => {
           variant: "success"
         });
       }
-      
+
       setShowReturnModal(false);
       setReturnData(null);
       setSelectedSale(null);
@@ -643,8 +714,12 @@ const FactureManager: React.FC = () => {
       items: [],
       reason: '',
       restocking_fee_percent: 0,
-      return_type: 'customer'
+      return_type: 'customer',
+      mode: 'return',
+      newProduct: null,
     });
+    setExchangeSearch('');
+    setExchangeResults([]);
     setShowReturnModal(true);
   };
 
@@ -661,12 +736,36 @@ const FactureManager: React.FC = () => {
       newItems.push({
         product_id: productId,
         quantity: currentQuantity,
-        reason: returnData.reason,
+        reason: 'customer_return',
         condition: 'opened'
       });
     }
     
     setReturnData({ ...returnData, items: newItems });
+  };
+
+  // Quantité retournée (retour partiel)
+  const setReturnQuantity = (productId: string, qty: number, max: number) => {
+    if (!returnData) return;
+    const q = Math.max(1, Math.min(max, Math.floor(qty) || 1));
+    setReturnData({ ...returnData, items: returnData.items.map(i => i.product_id === productId ? { ...i, quantity: q } : i) });
+  };
+
+  // En mode échange, un seul produit peut être rendu
+  const selectExchangeItem = (productId: string, quantity: number) => {
+    if (!returnData) return;
+    setReturnData({ ...returnData, items: [{ product_id: productId, quantity, reason: 'customer_return', condition: 'opened' }] });
+  };
+
+  const searchExchangeProducts = async (term: string) => {
+    setExchangeSearch(term);
+    if (term.trim().length < 2) { setExchangeResults([]); return; }
+    try {
+      const res = await inventoryService.advancedSearch({ query: term, search: term } as any, 0, 8);
+      setExchangeResults((res.products || []).filter((p: any) => (p.quantity ?? 0) > 0));
+    } catch {
+      setExchangeResults([]);
+    }
   };
 
   // ==================== EXPORT PDF ====================
@@ -1136,7 +1235,7 @@ const FactureManager: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-md rounded-3xl bg-white shadow-2xl dark:bg-slate-800">
             <div className="flex items-center justify-between border-b border-slate-100 p-4 dark:border-slate-700">
-              <div className="flex items-center gap-2"><AlertTriangle size={20} className="text-red-500" /><h3 className="text-lg font-black">Retour / Annulation</h3></div>
+              <div className="flex items-center gap-2"><AlertTriangle size={20} className="text-red-500" /><h3 className="text-lg font-black">{returnData.mode === 'exchange' ? 'Échange de produit' : 'Retour / Annulation'}</h3></div>
               <button onClick={() => setShowReturnModal(false)} className="rounded-full p-2 text-slate-400 hover:bg-slate-100"><X size={20} /></button>
             </div>
             
@@ -1146,25 +1245,82 @@ const FactureManager: React.FC = () => {
                 <p className="text-sm font-bold">Montant: {formatMoney(selectedSale.total_amount, selectedSale.currency)}</p>
               </div>
               
+              {/* Mode : retour ou échange */}
+              <div className="flex rounded-xl border p-1 dark:border-slate-600">
+                {(['return', 'exchange'] as const).map((m) => (
+                  <button key={m} type="button"
+                    onClick={() => setReturnData({ ...returnData, mode: m, items: m === 'exchange' ? returnData.items.slice(0, 1) : returnData.items, newProduct: null })}
+                    className={`flex-1 rounded-lg py-1.5 text-sm font-semibold ${returnData.mode === m ? 'bg-red-600 text-white' : 'text-slate-500'}`}>
+                    {m === 'return' ? 'Retour (remise en stock)' : 'Échange'}
+                  </button>
+                ))}
+              </div>
+
               {/* Sélection des produits */}
               <div>
-                <label className="mb-2 block text-sm font-medium">Produits à retourner</label>
+                <label className="mb-2 block text-sm font-medium">{returnData.mode === 'exchange' ? 'Produit à rendre' : 'Produits à retourner'}</label>
                 <div className="space-y-2 max-h-60 overflow-y-auto border rounded-xl p-2 dark:border-slate-600">
                   {(selectedSale.items || []).map((item) => {
-                    const isSelected = returnData.items.some(i => i.product_id === item.product_id);
+                    const sel = returnData.items.find(i => i.product_id === item.product_id);
+                    const isSelected = !!sel;
                     return (
-                      <div key={item.id} onClick={() => toggleReturnItem(item.product_id, item.quantity)} className={`flex items-center justify-between p-2 rounded-lg cursor-pointer ${isSelected ? 'bg-red-50 border border-red-200 dark:bg-red-900/20' : 'bg-slate-50 dark:bg-slate-700/50'}`}>
-                        <div><p className="text-sm font-medium">{item.product_name}</p><p className="text-xs text-slate-500">{item.quantity} x {formatMoney(item.unit_price, item.currency || selectedSale.currency)}</p></div>
-                        <input type="checkbox" checked={isSelected} onChange={() => {}} className="rounded border-slate-300 text-red-600" />
+                      <div key={item.id} className={`rounded-lg p-2 ${isSelected ? 'bg-red-50 border border-red-200 dark:bg-red-900/20' : 'bg-slate-50 dark:bg-slate-700/50'}`}>
+                        <div onClick={() => returnData.mode === 'exchange' ? selectExchangeItem(item.product_id, item.quantity) : toggleReturnItem(item.product_id, item.quantity)} className="flex cursor-pointer items-center justify-between">
+                          <div><p className="text-sm font-medium">{item.product_name}</p><p className="text-xs text-slate-500">{item.quantity} x {formatMoney(item.unit_price, item.currency || selectedSale.currency)}</p></div>
+                          <input type="checkbox" checked={isSelected} onChange={() => {}} className="rounded border-slate-300 text-red-600" />
+                        </div>
+                        {isSelected && item.quantity > 1 && (
+                          <div className="mt-2 flex items-center gap-2 text-xs">
+                            <span>Quantité retournée :</span>
+                            <input type="number" min={1} max={item.quantity} value={sel!.quantity}
+                              onChange={(e) => setReturnQuantity(item.product_id, Number(e.target.value), item.quantity)}
+                              className="w-16 rounded border p-1 text-center dark:bg-slate-700" />
+                            <span className="text-slate-400">/ {item.quantity}</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
-                {returnData.items.length === 0 && <p className="text-xs text-amber-600 mt-1">⚠️ Aucun produit sélectionné - la vente entière sera retournée</p>}
+                {returnData.items.length === 0 && returnData.mode !== 'exchange' && <p className="text-xs text-amber-600 mt-1">⚠️ Aucun produit sélectionné - la vente entière sera retournée</p>}
               </div>
-              
+
+              {/* Échange : nouveau produit */}
+              {returnData.mode === 'exchange' && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium">Nouveau produit remis au client</label>
+                  {returnData.newProduct ? (
+                    <div className="flex items-center justify-between rounded-xl bg-emerald-50 p-2 text-sm dark:bg-emerald-900/20">
+                      <span><b>{returnData.newProduct.name}</b> — {formatMoney(returnData.newProduct.price, selectedSale.currency)}</span>
+                      <div className="flex items-center gap-2">
+                        <input type="number" min={1} value={returnData.newProduct.quantity}
+                          onChange={(e) => setReturnData({ ...returnData, newProduct: { ...returnData.newProduct!, quantity: Math.max(1, Number(e.target.value) || 1) } })}
+                          className="w-16 rounded border p-1 text-center dark:bg-slate-700" />
+                        <button type="button" onClick={() => setReturnData({ ...returnData, newProduct: null })} className="text-red-500"><X size={16} /></button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <input value={exchangeSearch} onChange={(e) => searchExchangeProducts(e.target.value)} placeholder="Rechercher un produit (nom, code)…"
+                        className="w-full rounded-xl border p-2 text-sm outline-none focus:ring-2 focus:ring-red-500 dark:bg-slate-700" />
+                      {exchangeResults.length > 0 && (
+                        <div className="mt-1 max-h-40 overflow-y-auto rounded-xl border dark:border-slate-600">
+                          {exchangeResults.map((p: any) => (
+                            <button key={p.id} type="button"
+                              onClick={() => { setReturnData({ ...returnData, newProduct: { id: p.id, name: p.name, price: Number(p.selling_price || 0), quantity: 1 } }); setExchangeResults([]); setExchangeSearch(''); }}
+                              className="flex w-full justify-between p-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-700">
+                              <span>{p.name}</span><span className="text-slate-500">{formatMoney(Number(p.selling_price || 0), p.currency || selectedSale.currency)} · stock {p.quantity}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
               <div>
-                <label className="mb-1 block text-sm font-medium">Raison du retour</label>
+                <label className="mb-1 block text-sm font-medium">{returnData.mode === 'exchange' ? 'Raison de l’échange' : 'Raison du retour'}</label>
                 <textarea value={returnData.reason} onChange={(e) => setReturnData({ ...returnData, reason: e.target.value })} className="w-full rounded-xl border p-3 text-sm outline-none focus:ring-2 focus:ring-red-500 dark:bg-slate-700" rows={3} placeholder="Ex: Produit défectueux, Erreur de commande..." />
               </div>
 
@@ -1180,8 +1336,8 @@ const FactureManager: React.FC = () => {
             
             <div className="flex gap-3 border-t border-slate-100 p-4 dark:border-slate-700">
               <button onClick={() => setShowReturnModal(false)} className="flex-1 rounded-xl border py-2 font-medium">Annuler</button>
-              <button onClick={handleReturn} disabled={returnProcessing || !returnData.reason.trim()} className="flex-1 rounded-xl bg-red-600 py-2 font-medium text-white disabled:bg-slate-300">
-                {returnProcessing ? <Loader2 size={16} className="mx-auto animate-spin" /> : 'Créer la demande de retour'}
+              <button onClick={handleReturn} disabled={returnProcessing || !returnData.reason.trim() || (returnData.mode === 'exchange' && (returnData.items.length !== 1 || !returnData.newProduct))} className="flex-1 rounded-xl bg-red-600 py-2 font-medium text-white disabled:bg-slate-300">
+                {returnProcessing ? <Loader2 size={16} className="mx-auto animate-spin" /> : (returnData.mode === 'exchange' ? 'Effectuer l’échange' : 'Valider le retour')}
               </button>
             </div>
           </div>

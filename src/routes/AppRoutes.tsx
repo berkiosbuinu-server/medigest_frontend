@@ -28,6 +28,7 @@ import VendorPos from '@/modules/vendor/VendorPos';
 import TransferList from '@/modules/inventory/views/TransferList';
 import ProfitAnalysis from '@/modules/benefice/views/benefice';
 import FinanceAnalysis from '@/modules/finance/views/FinanceDashboard';
+import RevenuePage from '@/modules/finance/revenue/RevenuePage';
 import Expense from '@/modules/finance/depense/Expense';
 import DebtPage from '@/modules/finance/dette/DebtPage';
 import ReturnPage from '@/modules/finance/views/returnPage';
@@ -370,7 +371,8 @@ export default function AppRoutes() {
       </Route>
       
       <Route path="/finance" element={<AdminLayout />}>
-        <Route index element={<FinanceAnalysis />} />
+        <Route index element={<RevenuePage />} />
+        <Route path="stock" element={<FinanceAnalysis />} />
       </Route>
       
       <Route path="/capital" element={<AdminLayout />}>
