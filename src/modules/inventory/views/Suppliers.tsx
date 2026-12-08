@@ -2,9 +2,10 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Building2, Edit3, Loader2, Mail, MapPin, Phone, Plus, Search, Truck, Wallet, X } from 'lucide-react';
+import { Banknote, Building2, Edit3, Loader2, Mail, MapPin, Phone, Plus, Search, Truck, Wallet, X } from 'lucide-react';
 import {
-  createSupplier, getSupplierBalances, getSuppliers, updateSupplier, type Supplier, type SupplierPayload,
+  createSupplier, getSupplierBalances, getSuppliers, getSupplierTransactions, paySupplier, updateSupplier,
+  type Supplier, type SupplierPayload,
 } from '@/services/supplierService';
 
 const EMPTY: Partial<SupplierPayload> = {
@@ -34,6 +35,13 @@ export default function Suppliers() {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [form, setForm] = useState<Partial<SupplierPayload> | null>(null);
+
+  // ---- Paiement d'une dette fournisseur
+  const [paying, setPaying] = useState<Supplier | null>(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('cash');
+  const [payRef, setPayRef] = useState('');
+  const [payNotes, setPayNotes] = useState('');
 
   const { data: suppliers = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['suppliers', search],
@@ -65,6 +73,43 @@ export default function Suppliers() {
     },
     onError: (e: any) => toast.error(e?.message && !e?.response ? e.message : errMsg(e, "Impossible d'enregistrer le fournisseur")),
   });
+
+  const payDebt = paying ? debtOf.get(paying.id) || 0 : 0;
+
+  const { data: history = [], isLoading: historyLoading } = useQuery({
+    queryKey: ['supplier-transactions', paying?.id],
+    queryFn: () => getSupplierTransactions(paying!.id),
+    enabled: !!paying,
+    retry: false,
+  });
+
+  const pay = useMutation({
+    mutationFn: async () => {
+      const amount = Number(payAmount.replace(',', '.'));
+      if (!paying) throw new Error('Aucun fournisseur sélectionné.');
+      if (!amount || amount <= 0) throw new Error('Saisissez un montant supérieur à 0.');
+      if (amount > payDebt) throw new Error(`Le montant dépasse la dette actuelle (${payDebt.toLocaleString('fr-FR')}).`);
+      return paySupplier({
+        supplier_id: paying.id, amount, payment_method: payMethod,
+        payment_reference: payRef.trim() || 'manuel', notes: payNotes.trim() || undefined,
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(`Paiement enregistré. Dette restante : ${Number(res.current_debt || 0).toLocaleString('fr-FR')}`);
+      qc.invalidateQueries({ queryKey: ['supplier-balances'] });
+      qc.invalidateQueries({ queryKey: ['supplier-transactions'] });
+      setPaying(null);
+    },
+    onError: (e: any) => toast.error(e?.response ? errMsg(e, 'Impossible d’enregistrer le paiement') : e.message),
+  });
+
+  const openPay = (s: Supplier) => {
+    setPaying(s);
+    setPayAmount(String(debtOf.get(s.id) || ''));
+    setPayMethod('cash');
+    setPayRef('');
+    setPayNotes('');
+  };
 
   const openCreate = () => { setEditing(null); setForm({ ...EMPTY }); };
   const openEdit = (s: Supplier) => { setEditing(s); setForm({ ...EMPTY, ...s }); };
@@ -138,9 +183,13 @@ export default function Suppliers() {
                   )}
                 </div>
                 {debt > 0 && (
-                  <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-600">
-                    Dette : {debt.toLocaleString('fr-FR')}
-                  </p>
+                  <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-red-50 px-3 py-2">
+                    <span className="text-sm font-bold text-red-600">Dette : {debt.toLocaleString('fr-FR')}</span>
+                    <button onClick={() => openPay(s)}
+                            className="flex items-center gap-1 rounded-lg bg-red-600 px-3 py-1 text-xs font-bold text-white hover:bg-red-700">
+                      <Banknote size={14} /> Payer
+                    </button>
+                  </div>
                 )}
               </div>
             );
@@ -186,6 +235,76 @@ export default function Suppliers() {
               <button onClick={() => save.mutate()} disabled={save.isPending}
                       className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
                 {save.isPending && <Loader2 size={16} className="animate-spin" />} Enregistrer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {paying && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !pay.isPending && setPaying(null)}>
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-black text-slate-800">Payer {paying.name}</h2>
+              <button onClick={() => setPaying(null)} className="text-slate-400 hover:text-slate-600"><X size={20} /></button>
+            </div>
+            <p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              Dette actuelle : <b>{payDebt.toLocaleString('fr-FR')}</b>
+            </p>
+            <div className="space-y-4">
+              <label className="block">
+                <span className="mb-1 block text-xs font-bold text-slate-500">Montant payé *</span>
+                <div className="flex gap-2">
+                  <input type="number" min={0} value={payAmount} onChange={(e) => setPayAmount(e.target.value)}
+                         className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500" />
+                  <button type="button" onClick={() => setPayAmount(String(payDebt))}
+                          className="whitespace-nowrap rounded-xl border border-slate-200 px-3 text-xs font-bold text-blue-600">Tout payer</button>
+                </div>
+                {Number(payAmount) > 0 && Number(payAmount) <= payDebt && (
+                  <span className="mt-1 block text-xs text-slate-500">Reste après paiement : {(payDebt - Number(payAmount)).toLocaleString('fr-FR')}</span>
+                )}
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-bold text-slate-500">Mode de paiement</span>
+                <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm">
+                  <option value="cash">Espèces</option>
+                  <option value="mobile_money">Mobile money</option>
+                  <option value="bank_transfer">Virement bancaire</option>
+                  <option value="cheque">Chèque</option>
+                  <option value="other">Autre</option>
+                </select>
+              </label>
+              <Field label="Référence (n° de reçu, de transaction…)" value={payRef} onChange={setPayRef} />
+              <Field label="Note" value={payNotes} onChange={setPayNotes} />
+            </div>
+
+            <div className="mt-5">
+              <p className="mb-2 text-xs font-bold uppercase text-slate-400">Derniers mouvements</p>
+              {historyLoading ? <div className="h-16 animate-pulse rounded-xl bg-slate-100" /> : history.length === 0 ? (
+                <p className="text-sm text-slate-400">Aucun mouvement enregistré.</p>
+              ) : (
+                <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
+                  {history.slice(0, 8).map((t) => (
+                    <li key={t.id} className="flex justify-between rounded-lg bg-slate-50 px-3 py-1.5">
+                      <span className="truncate pr-2 text-slate-600">
+                        {t.created_at ? new Date(t.created_at).toLocaleDateString('fr-FR') : ''} · {
+                          t.type === 'manual_repayment' ? 'Paiement' : t.type === 'repayment_from_sale' ? 'Remb. par ventes' : t.type === 'credit_purchase' ? 'Achat à crédit' : t.type}
+                      </span>
+                      <b className={t.type === 'credit_purchase' ? 'text-red-600' : 'text-emerald-600'}>
+                        {t.type === 'credit_purchase' ? '+' : '−'}{t.amount.toLocaleString('fr-FR')}
+                      </b>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button onClick={() => setPaying(null)} disabled={pay.isPending} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600">Annuler</button>
+              <button onClick={() => pay.mutate()} disabled={pay.isPending}
+                      className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">
+                {pay.isPending && <Loader2 size={16} className="animate-spin" />} Confirmer le paiement
               </button>
             </div>
           </div>

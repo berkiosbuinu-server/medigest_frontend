@@ -55,3 +55,32 @@ export const getSupplierBalances = async (): Promise<{ total_debt: number; suppl
   const { data } = await api.get('/supplier-credit/all-supplier-balances');
   return { total_debt: Number(data?.total_debt || 0), suppliers: data?.suppliers || [] };
 };
+
+export interface SupplierTransaction {
+  id: string;
+  type: string;
+  amount: number;
+  balance_before: number;
+  balance_after: number;
+  description?: string | null;
+  reference?: string | null;
+  created_at?: string | null;
+  created_by_name?: string | null;
+}
+
+export interface SupplierPaymentPayload {
+  supplier_id: string;
+  amount: number;
+  payment_method: string;
+  payment_reference?: string;
+  notes?: string;
+}
+
+// Payer (rembourser) un fournisseur
+export const paySupplier = async (payload: SupplierPaymentPayload) =>
+  (await api.post('/supplier-credit/manual-repayment', payload)).data as {
+    success: boolean; message: string; current_debt: number; status?: string;
+  };
+
+export const getSupplierTransactions = async (supplierId: string): Promise<SupplierTransaction[]> =>
+  (await api.get(`/supplier-credit/transactions/${supplierId}`)).data;
