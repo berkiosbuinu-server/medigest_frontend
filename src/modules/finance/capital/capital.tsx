@@ -1,7 +1,7 @@
 // src/modules/finance/capital/capital.tsx
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Card,
   CardContent,
@@ -42,7 +42,6 @@ import {
 import {
   LineChart,
   Line,
-  BarChart,
   Bar,
   XAxis,
   YAxis,
@@ -52,6 +51,7 @@ import {
   ResponsiveContainer,
   Area,
   AreaChart,
+  ComposedChart,
 } from 'recharts';
 import {
   TrendingUp,
@@ -79,147 +79,19 @@ import { useToast } from '@/hooks/useToast';
 import { usePharmacy } from '@/contexts/PharmacyContext';
 import { cn } from '@/lib/utils';
 import { formatCurrency, formatDate } from '@/utils/formatters';
+import {
+  capitalService,
+  extractErrorMessage,
+  type CapitalData,
+  type CapitalTransaction,
+  type CapitalPerformance,
+  type CapitalEvolution,
+  type TurnoverStats,
+  type TurnoverTrend,
+  type FinancialReport,
+  type CapitalCategory,
+} from '@/services/capitalService';
 
-// Types
-interface CapitalData {
-  id: string;
-  tenant_id: string;
-  pharmacy_id: string;
-  branch_id: string | null;
-  initial_capital: number;
-  current_capital: number;
-  cash_capital: number;
-  stock_capital: number;
-  equipment_capital: number;
-  other_capital: number;
-  start_date: string;
-  last_update_date: string;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
-  stock_value_real: number;
-  stock_variance: number;
-}
-
-interface CapitalTransaction {
-  id: string;
-  capital_id: string;
-  tenant_id: string;
-  pharmacy_id: string;
-  branch_id: string | null;
-  transaction_type: 'initial' | 'increase' | 'decrease' | 'profit_added' | 'loss_deducted';
-  transaction_category: 'cash' | 'stock' | 'equipment' | 'other' | 'turnover' | 'expense';
-  amount: number;
-  previous_capital: number;
-  new_capital: number;
-  reference_id: string | null;
-  reference_type: string | null;
-  description: string | null;
-  notes: string | null;
-  transaction_date: string;
-  created_at: string;
-  created_by: string | null;
-}
-
-interface CapitalPerformance {
-  current_capital: number;
-  initial_capital: number;
-  variation: number;
-  growth_rate: number;
-  stock_value: number;
-  cash_value: number;
-  equipment_value: number;
-  other_value: number;
-  total_sales: number;
-  total_expenses: number;
-  total_debts: number;
-  net_profit: number;
-  roi: number;
-}
-
-interface CapitalEvolution {
-  period: string;
-  date: string;
-  capital: number;
-  transactions_count: number;
-}
-
-interface TurnoverStats {
-  total_turnover: number;
-  net_turnover: number;
-  tax_amount: number;
-  discount_amount: number;
-  sales_count: number;
-  items_sold: number;
-  period_type: string;
-  period_start: string;
-  period_end: string;
-  daily_average: number;
-  weekly_average: number;
-  monthly_average: number;
-  comparison: {
-    previous_total?: number;
-    variation?: number;
-    trend?: string;
-  };
-}
-
-interface TurnoverTrend {
-  year: number;
-  month: number;
-  month_name: string;
-  period: string;
-  total_turnover: number;
-  expenses: number;
-  profit: number;
-  sales_count: number;
-  days_in_month: number;
-  moving_average_3m: number;
-}
-
-interface FinancialReport {
-  pharmacy: { id: string; name: string; license_number: string };
-  branch: { id: string | null; name: string | null };
-  period: { start_date: string; end_date: string; days: number };
-  balance_sheet: {
-    assets: {
-      stock_value: number;
-      cash_capital: number;
-      equipment_capital: number;
-      other_assets: number;
-      receivables: number;
-      total_assets: number;
-    };
-    liabilities: {
-      debts: number;
-      total_liabilities: number;
-    };
-    equity: {
-      initial_capital: number;
-      current_capital: number;
-      retained_earnings: number;
-      total_equity: number;
-    };
-  };
-  income_statement: {
-    revenue: { total_sales: number; total_revenue: number };
-    expenses: { total_expenses: number; expenses_breakdown: Array<{ category: string; amount: number }> };
-    profit: { gross_profit: number; net_profit: number; profit_margin: number };
-  };
-  cash_flow: {
-    beginning_cash: number;
-    cash_in: number;
-    cash_out: number;
-    ending_cash: number;
-  };
-  key_metrics: {
-    roe: number;
-    profit_margin: number;
-    stock_turnover: number;
-    debt_to_equity: number;
-    current_ratio: number;
-  };
-}
 
 // Composant StatCard
 const StatCard: React.FC<{
@@ -296,9 +168,11 @@ const TransactionBadge: React.FC<{ type: string; category: string }> = ({ type, 
 // Page principale
 export default function CapitalPage() {
   const { toast } = useToast();
-  const { currentPharmacy } = usePharmacy();
+  const { currentPharmacy, branches } = usePharmacy();
+  const pharmacyId = currentPharmacy?.id;
   const [loading, setLoading] = useState(true);
-  
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   // États des données
   const [capital, setCapital] = useState<CapitalData | null>(null);
   const [transactions, setTransactions] = useState<CapitalTransaction[]>([]);
@@ -307,214 +181,215 @@ export default function CapitalPage() {
   const [turnoverStats, setTurnoverStats] = useState<TurnoverStats | null>(null);
   const [turnoverTrend, setTurnoverTrend] = useState<TurnoverTrend[]>([]);
   const [financialReport, setFinancialReport] = useState<FinancialReport | null>(null);
-  
+
   // États des filtres
   const [periodType, setPeriodType] = useState('month');
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const evolutionMonths = 12;
-  
+
+  // Succursales de la pharmacie courante (chargées par le contexte pharmacie)
+  const pharmacyBranches = useMemo(
+    () =>
+      (branches || []).filter(
+        (b) => b.is_active !== false && (!pharmacyId || !b.parent_pharmacy_id || b.parent_pharmacy_id === pharmacyId),
+      ),
+    [branches, pharmacyId],
+  );
+
   // États des dialogues
   const [addCapitalOpen, setAddCapitalOpen] = useState(false);
   const [withdrawCapitalOpen, setWithdrawCapitalOpen] = useState(false);
+  const [initCapitalOpen, setInitCapitalOpen] = useState(false);
   const [addAmount, setAddAmount] = useState('');
-  const [addCategory, setAddCategory] = useState('cash');
+  const [addCategory, setAddCategory] = useState<CapitalCategory>('cash');
   const [addDescription, setAddDescription] = useState('');
   const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [withdrawCategory, setWithdrawCategory] = useState('cash');
+  const [withdrawCategory, setWithdrawCategory] = useState<CapitalCategory>('cash');
   const [withdrawDescription, setWithdrawDescription] = useState('');
-  
+  const [initCash, setInitCash] = useState('');
+  const [initEquipment, setInitEquipment] = useState('');
+  const [initOther, setInitOther] = useState('');
+  const [initNotes, setInitNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
   // États d'export
   const [exporting, setExporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
-  // Fonctions d'appel API
-  const fetchCapital = useCallback(async () => {
-    if (!currentPharmacy) return;
-    
-    try {
-      const branchParam = selectedBranch !== 'all' ? `&branch_id=${selectedBranch}` : '';
-      const response = await fetch(`/capital/?include_transactions=true${branchParam}`);
-      if (!response.ok) throw new Error('Erreur lors du chargement du capital');
-      const data = await response.json();
-      setCapital(data);
-      if (data.transactions) {
-        setTransactions(data.transactions);
-      }
-    } catch (error) {
-      console.error('Error fetching capital:', error);
-      toast({ title: 'Erreur', description: 'Impossible de charger les données du capital', variant: 'destructive' });
-    }
-  }, [currentPharmacy, selectedBranch, toast]);
-
-  const fetchPerformance = useCallback(async () => {
-    if (!currentPharmacy) return;
-    
-    try {
-      const branchParam = selectedBranch !== 'all' ? `&branch_id=${selectedBranch}` : '';
-      const response = await fetch(`/capital/performance${branchParam}`);
-      if (!response.ok) throw new Error('Erreur lors du chargement des performances');
-      const data = await response.json();
-      setPerformance(data);
-    } catch (error) {
-      console.error('Error fetching performance:', error);
-    }
-  }, [currentPharmacy, selectedBranch]);
-
-  const fetchEvolution = useCallback(async () => {
-    if (!currentPharmacy) return;
-    
-    try {
-      const params = new URLSearchParams();
-      if (selectedBranch !== 'all') params.append('branch_id', selectedBranch);
-      params.append('months', evolutionMonths.toString());
-      
-      const response = await fetch(`/capital/evolution?${params}`);
-      if (!response.ok) throw new Error('Erreur lors du chargement de l\'évolution');
-      const data = await response.json();
-      setEvolution(data.evolution || []);
-    } catch (error) {
-      console.error('Error fetching evolution:', error);
-    }
-  }, [currentPharmacy, selectedBranch, evolutionMonths]);
-
-  const fetchTurnoverStats = useCallback(async () => {
-    if (!currentPharmacy) return;
-    
-    try {
-      const params = new URLSearchParams();
-      if (selectedBranch !== 'all') params.append('branch_id', selectedBranch);
-      params.append('period_type', periodType);
-      
-      const response = await fetch(`/capital/turnover?${params}`);
-      if (!response.ok) throw new Error('Erreur lors du chargement du CA');
-      const data = await response.json();
-      setTurnoverStats(data);
-    } catch (error) {
-      console.error('Error fetching turnover stats:', error);
-    }
-  }, [currentPharmacy, selectedBranch, periodType]);
-
-  const fetchTurnoverTrend = useCallback(async () => {
-    if (!currentPharmacy) return;
-    
-    try {
-      const params = new URLSearchParams();
-      if (selectedBranch !== 'all') params.append('branch_id', selectedBranch);
-      params.append('months', '12');
-      
-      const response = await fetch(`/capital/turnover/trend?${params}`);
-      if (!response.ok) throw new Error('Erreur lors du chargement de la tendance');
-      const data = await response.json();
-      setTurnoverTrend(data.trend || []);
-    } catch (error) {
-      console.error('Error fetching turnover trend:', error);
-    }
-  }, [currentPharmacy, selectedBranch]);
-
-  const fetchFinancialReport = useCallback(async () => {
-    if (!currentPharmacy) return;
-    
-    try {
-      const params = new URLSearchParams();
-      if (selectedBranch !== 'all') params.append('branch_id', selectedBranch);
-      
-      const response = await fetch(`/capital/financial-report?${params}`);
-      if (!response.ok) throw new Error('Erreur lors du chargement du rapport');
-      const data = await response.json();
-      setFinancialReport(data);
-    } catch (error) {
-      console.error('Error fetching financial report:', error);
-    }
-  }, [currentPharmacy, selectedBranch]);
-
+  // ---------------------------------------------------------------------
+  // Chargement des données depuis le serveur
+  // ---------------------------------------------------------------------
   const fetchAllData = useCallback(async () => {
     setLoading(true);
-    await Promise.all([
-      fetchCapital(),
-      fetchPerformance(),
-      fetchEvolution(),
-      fetchTurnoverStats(),
-      fetchTurnoverTrend(),
-      fetchFinancialReport(),
-    ]);
+    setLoadError(null);
+    const branch = selectedBranch;
+
+    // 1) Le capital d'abord : le serveur le crée s'il n'existe pas encore
+    //    (évite que 6 requêtes parallèles le créent en double).
+    let capitalOk = true;
+    try {
+      const data = await capitalService.getCapital(branch);
+      setCapital(data);
+      setTransactions(data.transactions ?? []);
+    } catch (error) {
+      capitalOk = false;
+      console.error('Error fetching capital:', error);
+      setCapital(null);
+      setTransactions([]);
+      setLoadError(extractErrorMessage(error, 'Impossible de charger les données du capital'));
+    }
+
+    // 2) Le reste en parallèle ; un échec n'empêche pas l'affichage des autres blocs
+    if (capitalOk) {
+      const [perf, evo, to, trend, rep] = await Promise.allSettled([
+        capitalService.getPerformance(branch),
+        capitalService.getEvolution(evolutionMonths, branch),
+        capitalService.getTurnover(periodType, branch),
+        capitalService.getTurnoverTrend(12, branch),
+        capitalService.getFinancialReport(branch),
+      ]);
+
+      setPerformance(perf.status === 'fulfilled' ? perf.value : null);
+      setEvolution(evo.status === 'fulfilled' ? evo.value : []);
+      setTurnoverStats(to.status === 'fulfilled' ? to.value : null);
+      setTurnoverTrend(trend.status === 'fulfilled' ? trend.value : []);
+      setFinancialReport(rep.status === 'fulfilled' ? rep.value : null);
+
+      const failed = [perf, evo, to, trend, rep].filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+      if (failed.length > 0) {
+        failed.forEach((f) => console.error('Capital: appel en échec', f.reason));
+        setLoadError(
+          `${failed.length} section(s) n'ont pas pu être chargées : ${extractErrorMessage(failed[0].reason, 'erreur serveur')}`,
+        );
+      }
+    }
+
     setLoading(false);
-  }, [fetchCapital, fetchPerformance, fetchEvolution, fetchTurnoverStats, fetchTurnoverTrend, fetchFinancialReport]);
+  }, [selectedBranch, periodType]);
 
+  // Recharge quand la pharmacie active, la succursale ou la période change
   useEffect(() => {
-    fetchAllData();
-  }, [fetchAllData]);
+    void fetchAllData();
+  }, [fetchAllData, pharmacyId]);
 
+  // La succursale choisie n'existe plus (changement de pharmacie) : retour à « toutes »
+  useEffect(() => {
+    if (selectedBranch !== 'all' && !pharmacyBranches.some((b) => b.id === selectedBranch)) {
+      setSelectedBranch('all');
+    }
+  }, [pharmacyBranches, selectedBranch]);
+
+  // ---------------------------------------------------------------------
   // Actions
+  // ---------------------------------------------------------------------
   const handleAddCapital = async () => {
-    if (!addAmount || parseFloat(addAmount) <= 0) {
+    const amount = parseFloat(addAmount);
+    if (!amount || amount <= 0) {
       toast({ title: 'Erreur', description: 'Montant invalide', variant: 'destructive' });
       return;
     }
-
+    setSubmitting(true);
     try {
-      const response = await fetch('/capital/add', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: parseFloat(addAmount),
-          category: addCategory,
-          description: addDescription || undefined,
-        }),
+      await capitalService.addCapital({
+        amount,
+        category: addCategory,
+        description: addDescription,
+        branch_id: selectedBranch,
       });
-      
-      if (!response.ok) throw new Error('Erreur lors de l\'ajout');
-      
       toast({ title: 'Succès', description: 'Capital ajouté avec succès' });
       setAddCapitalOpen(false);
       setAddAmount('');
       setAddDescription('');
-      fetchAllData();
+      void fetchAllData();
     } catch (error) {
       console.error('Error adding capital:', error);
-      toast({ title: 'Erreur', description: 'Impossible d\'ajouter le capital', variant: 'destructive' });
+      toast({
+        title: 'Erreur',
+        description: extractErrorMessage(error, "Impossible d'ajouter le capital"),
+        variant: 'destructive',
+      });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleWithdrawCapital = async () => {
-    if (!withdrawAmount || parseFloat(withdrawAmount) <= 0) {
+    const amount = parseFloat(withdrawAmount);
+    if (!amount || amount <= 0) {
       toast({ title: 'Erreur', description: 'Montant invalide', variant: 'destructive' });
       return;
     }
-
+    setSubmitting(true);
     try {
-      const response = await fetch('/capital/withdraw', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: parseFloat(withdrawAmount),
-          category: withdrawCategory,
-          description: withdrawDescription || undefined,
-        }),
+      await capitalService.withdrawCapital({
+        amount,
+        category: withdrawCategory,
+        description: withdrawDescription,
+        branch_id: selectedBranch,
       });
-      
-      if (!response.ok) throw new Error('Erreur lors du retrait');
-      
       toast({ title: 'Succès', description: 'Capital retiré avec succès' });
       setWithdrawCapitalOpen(false);
       setWithdrawAmount('');
       setWithdrawDescription('');
-      fetchAllData();
+      void fetchAllData();
     } catch (error) {
       console.error('Error withdrawing capital:', error);
-      toast({ title: 'Erreur', description: 'Impossible de retirer le capital', variant: 'destructive' });
+      toast({
+        title: 'Erreur',
+        description: extractErrorMessage(error, 'Impossible de retirer le capital'),
+        variant: 'destructive',
+      });
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleExportReport = async (format: string) => {
+  // Le stock est toujours valorisé par le serveur : on le garde dans le capital initial
+  const stockNow = capital?.stock_value_real ?? 0;
+  const initCashN = Math.max(0, parseFloat(initCash) || 0);
+  const initEquipmentN = Math.max(0, parseFloat(initEquipment) || 0);
+  const initOtherN = Math.max(0, parseFloat(initOther) || 0);
+  const initTotal = initCashN + initEquipmentN + initOtherN + stockNow;
+
+  const handleInitializeCapital = async () => {
+    if (initTotal <= 0) {
+      toast({ title: 'Erreur', description: 'Saisissez au moins un montant', variant: 'destructive' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await capitalService.initializeCapital({
+        initial_capital: initTotal,
+        cash_capital: initCashN,
+        stock_capital: stockNow,
+        equipment_capital: initEquipmentN,
+        other_capital: initOtherN,
+        notes: initNotes || undefined,
+        branch_id: selectedBranch,
+      });
+      toast({ title: 'Succès', description: 'Capital initial enregistré' });
+      setInitCapitalOpen(false);
+      setInitCash('');
+      setInitEquipment('');
+      setInitOther('');
+      setInitNotes('');
+      void fetchAllData();
+    } catch (error) {
+      console.error('Error initializing capital:', error);
+      toast({
+        title: 'Erreur',
+        description: extractErrorMessage(error, "Impossible d'initialiser le capital"),
+        variant: 'destructive',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleExportReport = async (format: 'csv' | 'excel') => {
     setExporting(true);
     try {
-      const params = new URLSearchParams();
-      if (selectedBranch !== 'all') params.append('branch_id', selectedBranch);
-      params.append('format', format);
-      
-      const response = await fetch(`/capital/financial-report?${params}`);
-      if (!response.ok) throw new Error('Erreur lors de l\'export');
-      
-      const blob = await response.blob();
+      const blob = await capitalService.exportFinancialReport(format, selectedBranch);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -523,46 +398,54 @@ export default function CapitalPage() {
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
-      
       toast({ title: 'Succès', description: 'Rapport exporté avec succès' });
     } catch (error) {
       console.error('Error exporting report:', error);
-      toast({ title: 'Erreur', description: 'Erreur lors de l\'export', variant: 'destructive' });
+      toast({ title: 'Erreur', description: extractErrorMessage(error, "Erreur lors de l'export"), variant: 'destructive' });
     } finally {
       setExporting(false);
     }
   };
 
   const handleSyncTurnover = async () => {
+    setSyncing(true);
     try {
-      const params = new URLSearchParams();
-      if (selectedBranch !== 'all') params.append('branch_id', selectedBranch);
-      params.append('force_update', 'true');
-      
-      const response = await fetch(`/capital/turnover/sync?${params}`, { method: 'POST' });
-      if (!response.ok) throw new Error('Erreur lors de la synchronisation');
-      
+      await capitalService.syncTurnover(selectedBranch);
       toast({ title: 'Succès', description: 'CA synchronisé avec succès' });
-      fetchTurnoverStats();
-      fetchTurnoverTrend();
+      const [stats, trend] = await Promise.allSettled([
+        capitalService.getTurnover(periodType, selectedBranch),
+        capitalService.getTurnoverTrend(12, selectedBranch),
+      ]);
+      if (stats.status === 'fulfilled') setTurnoverStats(stats.value);
+      if (trend.status === 'fulfilled') setTurnoverTrend(trend.value);
     } catch (error) {
       console.error('Error syncing turnover:', error);
-      toast({ title: 'Erreur', description: 'Erreur lors de la synchronisation', variant: 'destructive' });
+      toast({ title: 'Erreur', description: extractErrorMessage(error, 'Erreur lors de la synchronisation'), variant: 'destructive' });
+    } finally {
+      setSyncing(false);
     }
   };
 
   // Préparation des données pour les graphiques
-  const evolutionChartData = evolution.map(item => ({
+  const evolutionChartData = evolution.map((item) => ({
     name: item.period,
     capital: item.capital,
   }));
 
-  const turnoverTrendData = turnoverTrend.map(item => ({
-    name: item.month_name.substring(0, 3),
+  const turnoverTrendData = turnoverTrend.map((item) => ({
+    name: (item.month_name || item.period || '').substring(0, 3),
     turnover: item.total_turnover,
     expenses: item.expenses,
     profit: item.profit,
+    average: item.moving_average_3m,
   }));
+
+  const fixed = (v: number | null | undefined, digits = 2) => (Number.isFinite(Number(v)) ? Number(v).toFixed(digits) : (0).toFixed(digits));
+
+  // Un capital vide (créé automatiquement par le serveur) : proposer de le définir
+  const capitalIsEmpty =
+    !!capital && Number(capital.initial_capital) === 0 && transactions.length === 0;
+
 
   // Rendu conditionnel du chargement
   if (loading && !capital) {
@@ -599,18 +482,55 @@ export default function CapitalPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Toutes les branches</SelectItem>
+              {pharmacyBranches.map((b) => (
+                <SelectItem key={b.id} value={b.id}>
+                  {b.name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-          <Button variant="outline" onClick={() => handleSyncTurnover()}>
-            <RefreshCw className="h-4 w-4 mr-2" />
+          <Button variant="outline" onClick={() => void fetchAllData()} disabled={loading}>
+            <RefreshCw className={cn('h-4 w-4 mr-2', loading && 'animate-spin')} />
+            Actualiser
+          </Button>
+          <Button variant="outline" onClick={() => void handleSyncTurnover()} disabled={syncing}>
+            <RefreshCw className={cn('h-4 w-4 mr-2', syncing && 'animate-spin')} />
             Sync CA
           </Button>
-          <Button variant="outline" onClick={() => handleExportReport('excel')} disabled={exporting}>
+          <Button variant="outline" onClick={() => void handleExportReport('excel')} disabled={exporting}>
             <Download className="h-4 w-4 mr-2" />
             {exporting ? 'Export...' : 'Rapport'}
           </Button>
         </div>
       </div>
+
+      {loadError && (
+        <div className="flex items-start gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+          <AlertCircle className="h-5 w-5 mt-0.5 shrink-0" />
+          <div className="flex-1 text-sm">{loadError}</div>
+          <Button size="sm" variant="outline" onClick={() => void fetchAllData()}>
+            Réessayer
+          </Button>
+        </div>
+      )}
+
+      {capitalIsEmpty && !loading && (
+        <Card className="border-dashed">
+          <CardHeader>
+            <CardTitle className="text-base">Aucun capital défini</CardTitle>
+            <CardDescription>
+              Enregistrez le capital de départ de {selectedBranch === 'all' ? 'la pharmacie' : 'cette succursale'} pour
+              suivre son évolution, son ROI et vos indicateurs financiers.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={() => setInitCapitalOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" />
+              Définir le capital initial
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Cartes de résumé */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -638,7 +558,7 @@ export default function CapitalPage() {
           title="Chiffre d'Affaires (mois)"
           value={turnoverStats?.total_turnover || 0}
           icon={<TrendingUp className="h-4 w-4 text-muted-foreground" />}
-          trend={turnoverStats?.comparison.variation}
+          trend={turnoverStats?.comparison?.variation}
           trendLabel="vs mois précédent"
           loading={loading}
         />
@@ -684,7 +604,7 @@ export default function CapitalPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>Catégorie</Label>
-                    <Select value={addCategory} onValueChange={setAddCategory}>
+                    <Select value={addCategory} onValueChange={(v) => setAddCategory(v as CapitalCategory)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -709,7 +629,7 @@ export default function CapitalPage() {
                   <Button variant="outline" onClick={() => setAddCapitalOpen(false)}>
                     Annuler
                   </Button>
-                  <Button onClick={handleAddCapital} className="bg-green-600">
+                  <Button onClick={handleAddCapital} className="bg-green-600" disabled={submitting}>
                     Ajouter
                   </Button>
                 </DialogFooter>
@@ -742,7 +662,7 @@ export default function CapitalPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>Catégorie</Label>
-                    <Select value={withdrawCategory} onValueChange={setWithdrawCategory}>
+                    <Select value={withdrawCategory} onValueChange={(v) => setWithdrawCategory(v as CapitalCategory)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -767,7 +687,7 @@ export default function CapitalPage() {
                   <Button variant="outline" onClick={() => setWithdrawCapitalOpen(false)}>
                     Annuler
                   </Button>
-                  <Button onClick={handleWithdrawCapital} variant="destructive">
+                  <Button onClick={handleWithdrawCapital} variant="destructive" disabled={submitting}>
                     Retirer
                   </Button>
                 </DialogFooter>
@@ -785,6 +705,11 @@ export default function CapitalPage() {
             </CardHeader>
             <CardContent>
               <div className="h-80">
+                {evolutionChartData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    Aucune évolution à afficher : elle apparaît dès la première opération sur le capital.
+                  </div>
+                ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={evolutionChartData}>
                     <CartesianGrid strokeDasharray="3 3" />
@@ -802,6 +727,7 @@ export default function CapitalPage() {
                     />
                   </AreaChart>
                 </ResponsiveContainer>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -814,7 +740,7 @@ export default function CapitalPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {performance?.roi.toFixed(2) || 0}%
+                  {fixed(performance?.roi)}%
                 </div>
                 <Progress
                   value={Math.min(Math.abs(performance?.roi || 0), 100)}
@@ -832,10 +758,10 @@ export default function CapitalPage() {
               </CardHeader>
               <CardContent>
                 <div className="text-2xl font-bold">
-                  {financialReport?.income_statement.profit.profit_margin.toFixed(2) || 0}%
+                  {fixed(financialReport?.income_statement?.profit?.profit_margin)}%
                 </div>
                 <Progress
-                  value={financialReport?.income_statement.profit.profit_margin || 0}
+                  value={Math.max(0, Math.min(100, financialReport?.income_statement?.profit?.profit_margin || 0))}
                   className="mt-2"
                 />
                 <p className="text-xs text-muted-foreground mt-2">
@@ -911,6 +837,13 @@ export default function CapitalPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {evolution.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={3} className="text-center text-muted-foreground">
+                        Aucune donnée d'évolution
+                      </TableCell>
+                    </TableRow>
+                  )}
                   {evolution.map((item, index) => {
                     const prevCapital = index > 0 ? evolution[index - 1].capital : item.capital;
                     const variation = item.capital - prevCapital;
@@ -965,7 +898,7 @@ export default function CapitalPage() {
               title="CA Total"
               value={turnoverStats?.total_turnover || 0}
               icon={<TrendingUp className="h-4 w-4" />}
-              trend={turnoverStats?.comparison.variation}
+              trend={turnoverStats?.comparison?.variation}
               trendLabel="vs période précédente"
             />
             <StatCard
@@ -996,7 +929,7 @@ export default function CapitalPage() {
             <CardContent>
               <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={turnoverTrendData}>
+                  <ComposedChart data={turnoverTrendData}>
                     <CartesianGrid strokeDasharray="3 3" />
                     <XAxis dataKey="name" />
                     <YAxis />
@@ -1011,7 +944,15 @@ export default function CapitalPage() {
                       stroke="#00C49F"
                       strokeWidth={2}
                     />
-                  </BarChart>
+                    <Line
+                      type="monotone"
+                      dataKey="average"
+                      name="Moyenne mobile 3 mois"
+                      stroke="#8884d8"
+                      strokeDasharray="5 5"
+                      dot={false}
+                    />
+                  </ComposedChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
@@ -1046,8 +987,12 @@ export default function CapitalPage() {
                       <TableCell>
                         <TransactionBadge type={tx.transaction_type} category={tx.transaction_category} />
                       </TableCell>
-                      <TableCell className={tx.transaction_type === 'increase' ? 'text-green-600' : 'text-red-600'}>
-                        {tx.transaction_type === 'increase' ? '+' : '-'}
+                      <TableCell
+                        className={
+                          ['decrease', 'loss_deducted'].includes(tx.transaction_type) ? 'text-red-600' : 'text-green-600'
+                        }
+                      >
+                        {['decrease', 'loss_deducted'].includes(tx.transaction_type) ? '-' : '+'}
                         {formatCurrency(tx.amount, 'CDF')}
                       </TableCell>
                       <TableCell>{formatCurrency(tx.previous_capital, 'CDF')}</TableCell>
@@ -1084,25 +1029,25 @@ export default function CapitalPage() {
                 <div className="flex justify-between">
                   <span>Stock</span>
                   <span className="font-medium">
-                    {formatCurrency(financialReport?.balance_sheet.assets.stock_value || 0, 'CDF')}
+                    {formatCurrency(financialReport?.balance_sheet?.assets?.stock_value || 0, 'CDF')}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>Caisse</span>
                   <span className="font-medium">
-                    {formatCurrency(financialReport?.balance_sheet.assets.cash_capital || 0, 'CDF')}
+                    {formatCurrency(financialReport?.balance_sheet?.assets?.cash_capital || 0, 'CDF')}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>Équipement</span>
                   <span className="font-medium">
-                    {formatCurrency(financialReport?.balance_sheet.assets.equipment_capital || 0, 'CDF')}
+                    {formatCurrency(financialReport?.balance_sheet?.assets?.equipment_capital || 0, 'CDF')}
                   </span>
                 </div>
                 <Separator className="my-2" />
                 <div className="flex justify-between font-bold">
                   <span>Total Actif</span>
-                  <span>{formatCurrency(financialReport?.balance_sheet.assets.total_assets || 0, 'CDF')}</span>
+                  <span>{formatCurrency(financialReport?.balance_sheet?.assets?.total_assets || 0, 'CDF')}</span>
                 </div>
               </CardContent>
             </Card>
@@ -1115,24 +1060,24 @@ export default function CapitalPage() {
                 <div className="flex justify-between">
                   <span>Dettes</span>
                   <span className="font-medium text-red-600">
-                    {formatCurrency(financialReport?.balance_sheet.liabilities.debts || 0, 'CDF')}
+                    {formatCurrency(financialReport?.balance_sheet?.liabilities?.debts || 0, 'CDF')}
                   </span>
                 </div>
                 <Separator className="my-2" />
                 <div className="flex justify-between">
                   <span>Capital actuel</span>
-                  <span>{formatCurrency(financialReport?.balance_sheet.equity.current_capital || 0, 'CDF')}</span>
+                  <span>{formatCurrency(financialReport?.balance_sheet?.equity?.current_capital || 0, 'CDF')}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Réserves</span>
                   <span className="text-green-600">
-                    {formatCurrency(financialReport?.balance_sheet.equity.retained_earnings || 0, 'CDF')}
+                    {formatCurrency(financialReport?.balance_sheet?.equity?.retained_earnings || 0, 'CDF')}
                   </span>
                 </div>
                 <Separator className="my-2" />
                 <div className="flex justify-between font-bold">
                   <span>Total Capitaux Propres</span>
-                  <span>{formatCurrency(financialReport?.balance_sheet.equity.total_equity || 0, 'CDF')}</span>
+                  <span>{formatCurrency(financialReport?.balance_sheet?.equity?.total_equity || 0, 'CDF')}</span>
                 </div>
               </CardContent>
             </Card>
@@ -1147,25 +1092,25 @@ export default function CapitalPage() {
               <div className="flex justify-between">
                 <span>Chiffre d'affaires</span>
                 <span className="font-medium text-green-600">
-                  {formatCurrency(financialReport?.income_statement.revenue.total_sales || 0, 'CDF')}
+                  {formatCurrency(financialReport?.income_statement?.revenue?.total_sales || 0, 'CDF')}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Dépenses</span>
                 <span className="font-medium text-red-600">
-                  {formatCurrency(financialReport?.income_statement.expenses.total_expenses || 0, 'CDF')}
+                  {formatCurrency(financialReport?.income_statement?.expenses?.total_expenses || 0, 'CDF')}
                 </span>
               </div>
               <Separator className="my-2" />
               <div className="flex justify-between font-bold">
                 <span>Bénéfice Net</span>
-                <span className={(financialReport?.income_statement.profit.net_profit || 0) >= 0 ? 'text-green-600' : 'text-red-600'}>
-                  {formatCurrency(financialReport?.income_statement.profit.net_profit || 0, 'CDF')}
+                <span className={(financialReport?.income_statement?.profit?.net_profit || 0) >= 0 ? 'text-green-600' : 'text-red-600'}>
+                  {formatCurrency(financialReport?.income_statement?.profit?.net_profit || 0, 'CDF')}
                 </span>
               </div>
               <div className="flex justify-between text-sm text-muted-foreground">
                 <span>Marge bénéficiaire</span>
-                <span>{financialReport?.income_statement.profit.profit_margin.toFixed(2) || 0}%</span>
+                <span>{fixed(financialReport?.income_statement?.profit?.profit_margin)}%</span>
               </div>
             </CardContent>
           </Card>
@@ -1179,25 +1124,68 @@ export default function CapitalPage() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="text-center">
                   <p className="text-sm text-muted-foreground">ROE</p>
-                  <p className="text-xl font-bold">{financialReport?.key_metrics.roe.toFixed(2) || 0}%</p>
+                  <p className="text-xl font-bold">{fixed(financialReport?.key_metrics?.roe)}%</p>
                 </div>
                 <div className="text-center">
                   <p className="text-sm text-muted-foreground">Marge</p>
-                  <p className="text-xl font-bold">{financialReport?.key_metrics.profit_margin.toFixed(2) || 0}%</p>
+                  <p className="text-xl font-bold">{fixed(financialReport?.key_metrics?.profit_margin)}%</p>
                 </div>
                 <div className="text-center">
                   <p className="text-sm text-muted-foreground">Dette/Capitaux</p>
-                  <p className="text-xl font-bold">{financialReport?.key_metrics.debt_to_equity.toFixed(2) || 0}</p>
+                  <p className="text-xl font-bold">{fixed(financialReport?.key_metrics?.debt_to_equity)}</p>
                 </div>
                 <div className="text-center">
                   <p className="text-sm text-muted-foreground">Liquidité</p>
-                  <p className="text-xl font-bold">{financialReport?.key_metrics.current_ratio.toFixed(2) || 0}</p>
+                  <p className="text-xl font-bold">{fixed(financialReport?.key_metrics?.current_ratio)}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Définition du capital initial */}
+      <Dialog open={initCapitalOpen} onOpenChange={setInitCapitalOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Définir le capital initial</DialogTitle>
+            <DialogDescription>
+              Le stock est valorisé automatiquement ({formatCurrency(stockNow, 'CDF')}). Ajoutez la caisse, les
+              équipements et autres apports.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>Caisse</Label>
+              <Input type="number" placeholder="0" value={initCash} onChange={(e) => setInitCash(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Équipement</Label>
+              <Input type="number" placeholder="0" value={initEquipment} onChange={(e) => setInitEquipment(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Autres apports</Label>
+              <Input type="number" placeholder="0" value={initOther} onChange={(e) => setInitOther(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Notes (optionnel)</Label>
+              <Input placeholder="Notes..." value={initNotes} onChange={(e) => setInitNotes(e.target.value)} />
+            </div>
+            <div className="flex justify-between rounded-md bg-muted p-3 text-sm font-medium">
+              <span>Capital initial</span>
+              <span>{formatCurrency(initTotal, 'CDF')}</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInitCapitalOpen(false)}>
+              Annuler
+            </Button>
+            <Button onClick={handleInitializeCapital} disabled={submitting}>
+              Enregistrer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
