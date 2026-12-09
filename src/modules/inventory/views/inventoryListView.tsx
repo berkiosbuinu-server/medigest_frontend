@@ -209,8 +209,6 @@ export default function InventoryListView({
   
   // Nouveaux états pour le contrôle du prix
   const [calculAutoPrix, setCalculAutoPrix] = useState(true);
-  const [conversionAmount, setConversionAmount] = useState('1');
-  const [conversionFrom, setConversionFrom] = useState('CDF');
 
   // États principaux
   const [activeTab, setActiveTab] = useState<ActiveTab>('products');
@@ -1415,50 +1413,7 @@ export default function InventoryListView({
           </div>
         </div>
 
-        {/* Convertisseur de devises */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">Conversion de devises</h3>
-              <p className="text-xs text-slate-500">Taux configuré : 1 USD = {formatMoney(convertAmount(1, 'USD', 'CDF'), 'CDF')}</p>
-            </div>
-            <TrendingUp size={18} className="text-medical" />
-          </div>
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Montant à convertir</label>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={conversionAmount}
-                onChange={(e) => setConversionAmount(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Devise de départ</label>
-              <select
-                value={conversionFrom}
-                onChange={(e) => setConversionFrom(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2"
-              >
-                <option value="CDF">FC (CDF)</option>
-                <option value="USD">USD ($)</option>
-              </select>
-            </div>
-            <div className="rounded-lg bg-slate-50 px-3 py-2">
-              <p className="text-xs text-slate-500">Résultat en {conversionFrom === 'CDF' ? 'USD ($)' : 'FC (CDF)'}</p>
-              <p className="text-lg font-bold text-slate-900">
-                {formatMoney(
-                  convertAmount(Math.max(0, toNumber(conversionAmount, 0)), conversionFrom, conversionFrom === 'CDF' ? 'USD' : 'CDF'),
-                  conversionFrom === 'CDF' ? 'USD' : 'CDF'
-                )}
-              </p>
-            </div>
-          </div>
-          <p className="mt-2 text-xs text-slate-400">Le taux est celui enregistré dans les paramètres de la pharmacie. La conversion ne modifie pas les prix enregistrés.</p>
-        </div>
+
       </div>
 
       {/* Alertes - basées sur le statut réel des produits */}
