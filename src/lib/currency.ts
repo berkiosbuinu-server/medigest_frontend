@@ -3,7 +3,7 @@
 //
 // CONVENTION (identique à l'écran Paramètres et au serveur) :
 //   exchangeRate = nombre d'unités de la devise pour 1 USD
-//   ex. CDF = 2500, USD = 1, EUR = 0.92.   USD vaut toujours 1.
+//   ex. CDF = 2300, USD = 1, EUR = 0.92.   USD vaut toujours 1.
 // Conversion : montant_en_USD = montant / taux_source ; résultat = montant_en_USD × taux_cible.
 
 export interface CurrencyDef {
@@ -14,7 +14,7 @@ export interface CurrencyDef {
 }
 
 export const DEFAULT_CURRENCIES: CurrencyDef[] = [
-  { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2500 },
+  { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2300 },
   { code: 'USD', symbol: '$', isActive: true, exchangeRate: 1 },
 ];
 
@@ -52,8 +52,8 @@ export function getRate(currencies: CurrencyDef[], code?: string | null): number
   return currencies.find((x) => x.code === c)?.exchangeRate;
 }
 
-/** Combien de FC pour 1 USD (défaut 2500). */
-export const cdfPerUsd = (currencies: CurrencyDef[]): number => getRate(currencies, 'CDF') || 2500;
+/** Combien de FC pour 1 USD (défaut 2300). */
+export const cdfPerUsd = (currencies: CurrencyDef[]): number => getRate(currencies, 'CDF') || 2300;
 
 /** Convertit un montant d'une devise à une autre. Devise inconnue : montant inchangé. */
 export function convert(amount: number, from: string | null | undefined, to: string | null | undefined, currencies: CurrencyDef[]): number {

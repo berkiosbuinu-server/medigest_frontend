@@ -791,16 +791,11 @@ export default function InventoryListView({
         selling: pickSelling(t),
       }))
       .sort((x, y) => x.currency.localeCompare(y.currency));
-    // Équivalents dans chaque devise active, selon le taux de change des paramètres
-    const converted = Object.entries(summaryData?.converted ?? {})
-      .map(([currency, t]) => ({ currency, purchase: t.total_value_purchase, selling: pickSelling(t) }))
-      .sort((x, y) => x.currency.localeCompare(y.currency));
     return {
       total,
       outOfStock: summaryData?.out_of_stock ?? 0,
       lowStock: summaryData?.low_stock ?? 0,
       byCurrency,
-      converted,
     };
   }, [summaryData, salesType]);
 
@@ -1375,47 +1370,39 @@ export default function InventoryListView({
         categoryOptions={categoryOptions}
       />
 
-      {/* Statistiques rapides avec valeurs globales */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* Statistiques rapides : une carte par devise présente (jamais de mélange FC / USD) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <div className="bg-white rounded-xl p-3 border border-slate-200">
           <p className="text-xs text-slate-500">Total produits</p>
           <p className="text-xl font-bold">{stats.total}</p>
           <p className="text-xs text-slate-400 mt-1">(tous les produits)</p>
         </div>
-        <div className="bg-white rounded-xl p-3 border border-slate-200">
-          <p className="text-xs text-slate-500">Valeur du stock (achat)</p>
-          {stats.byCurrency.length === 0 ? <p className="text-xl font-bold">{formatMoney(0, primaryCurrency)}</p> : stats.byCurrency.map((c) => (
-            <p key={c.currency} className="text-xl font-bold">{formatMoney(c.purchase, c.currency)}</p>
-          ))}
-          {stats.converted.length > 0 && (
-            <p className="text-xs text-slate-500 mt-1">
-              ≈ {stats.converted.map((c) => formatMoney(c.purchase, c.currency)).join(' · ')}
-            </p>
-          )}
-          <p className="text-xs text-slate-400 mt-1">(qté × prix achat)</p>
-        </div>
-        <div className="bg-green-50 rounded-xl p-3 border border-green-200">
-          <p className="text-xs text-green-600">Valeur de vente</p>
-          {stats.byCurrency.length === 0 ? <p className="text-xl font-bold text-green-600">{formatMoney(0, primaryCurrency)}</p> : stats.byCurrency.map((c) => (
-            <p key={c.currency} className="text-xl font-bold text-green-600">{formatMoney(c.selling, c.currency)}</p>
-          ))}
-          {stats.converted.length > 0 && (
-            <p className="text-xs text-green-700 mt-1">
-              ≈ {stats.converted.map((c) => formatMoney(c.selling, c.currency)).join(' · ')}
-            </p>
-          )}
-          <p className="text-xs text-green-500 mt-1">(qté × prix vente)</p>
-        </div>
-        <div className="bg-amber-50 rounded-xl p-3 border border-amber-200">
-          <p className="text-xs text-amber-600">Marge estimée</p>
-          {stats.byCurrency.length === 0 ? <p className="text-xl font-bold text-amber-600">0%</p> : stats.byCurrency.map((c) => (
-            <p key={c.currency} className="text-xl font-bold text-amber-600">
-              {c.purchase > 0 ? Math.round(((c.selling - c.purchase) / c.purchase) * 100) : 0}%
-              {stats.byCurrency.length > 1 && <span className="ml-1 text-xs font-medium">{c.currency}</span>}
-            </p>
-          ))}
-          <p className="text-xs text-amber-500 mt-1">(vente - achat) / achat</p>
-        </div>
+        {(stats.byCurrency.length === 0
+          ? [{ currency: primaryCurrency, purchase: 0, selling: 0 }]
+          : stats.byCurrency
+        ).map((c) => {
+          const margin = c.purchase > 0 ? Math.round(((c.selling - c.purchase) / c.purchase) * 100) : 0;
+          return (
+            <div key={c.currency} className="bg-white rounded-xl p-3 border border-slate-200">
+              <p className="text-xs font-semibold text-slate-600">Valeur du stock en {currencyLabel(c.currency)}</p>
+              <div className="mt-2 space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-slate-500">Achat</span>
+                  <span className="text-lg font-bold">{formatMoney(c.purchase, c.currency)}</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-green-600">Vente</span>
+                  <span className="text-lg font-bold text-green-600">{formatMoney(c.selling, c.currency)}</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-amber-600">Marge estimée</span>
+                  <span className="text-lg font-bold text-amber-600">{margin}%</span>
+                </div>
+              </div>
+              <p className="text-xs text-slate-400 mt-2">(qté × prix) · marge = (vente - achat) / achat</p>
+            </div>
+          );
+        })}
       </div>
 
       {/* Alertes - basées sur le statut réel des produits */}

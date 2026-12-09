@@ -290,7 +290,7 @@ const ConfigView: React.FC = () => {
   });
   
   const [currencies, setCurrencies] = useState<CurrencyConfig[]>([
-    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2500 },
+    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2300 },
     { code: 'USD', symbol: '$', isActive: true, exchangeRate: 1 },
   ]);
   
@@ -1176,19 +1176,18 @@ const ConfigView: React.FC = () => {
                         </Badge>
                       </div>
                       <div className="flex gap-2">
-                        {currency.code !== 'USD' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPrimaryCurrency(currency.code)}
-                          >
-                            {primaryCurrency === currency.code ? (
-                              <Check className="h-4 w-4 text-green-500" />
-                            ) : (
-                              'Définir par défaut'
-                            )}
-                          </Button>
-                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!currency.isActive}
+                          onClick={() => setPrimaryCurrency(currency.code)}
+                        >
+                          {primaryCurrency === currency.code ? (
+                            <Check className="h-4 w-4 text-green-500" />
+                          ) : (
+                            'Définir par défaut'
+                          )}
+                        </Button>
                         <Switch
                           checked={currency.isActive}
                           onCheckedChange={(checked) => {

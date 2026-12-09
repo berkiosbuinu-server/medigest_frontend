@@ -46,7 +46,7 @@ const DEFAULT_CONFIG: Partial<PharmacyConfig> = {
     value: 25,
   },
   currencies: [
-    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2500 },
+    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2300 },
     { code: 'USD', symbol: '$', isActive: true, exchangeRate: 1 },
   ],
   calcul_auto_prix: true,
