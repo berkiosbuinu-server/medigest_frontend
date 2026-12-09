@@ -189,7 +189,7 @@ export default function InventoryListView({
   }, [initialBranchId, activeDefaultBranchId]);
 
   // Configuration de la pharmacie
-  const { config, salesType, primaryCurrency, defaultMargin, isAutomaticPricing, automaticPricingMethod, automaticPricingValue, taxRate, lowStockThreshold } = usePharmacyConfig(effectivePharmacyId);
+  const { config, salesType, primaryCurrency, defaultMargin, isAutomaticPricing, automaticPricingMethod, automaticPricingValue, taxRate, lowStockThreshold, convertAmount } = usePharmacyConfig(effectivePharmacyId);
   
   // Utilisation de useAlerts avec les bonnes options - ne récupérer que refresh
   const { refresh: refreshAlerts } = useAlerts({
@@ -209,6 +209,8 @@ export default function InventoryListView({
   
   // Nouveaux états pour le contrôle du prix
   const [calculAutoPrix, setCalculAutoPrix] = useState(true);
+  const [conversionAmount, setConversionAmount] = useState('1');
+  const [conversionFrom, setConversionFrom] = useState('CDF');
 
   // États principaux
   const [activeTab, setActiveTab] = useState<ActiveTab>('products');
@@ -1370,39 +1372,93 @@ export default function InventoryListView({
         categoryOptions={categoryOptions}
       />
 
-      {/* Statistiques rapides : une carte par devise présente (jamais de mélange FC / USD) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="bg-white rounded-xl p-3 border border-slate-200">
-          <p className="text-xs text-slate-500">Total produits</p>
-          <p className="text-xl font-bold">{stats.total}</p>
-          <p className="text-xs text-slate-400 mt-1">(tous les produits)</p>
-        </div>
-        {(stats.byCurrency.length === 0
-          ? [{ currency: primaryCurrency, purchase: 0, selling: 0 }]
-          : stats.byCurrency
-        ).map((c) => {
-          const margin = c.purchase > 0 ? Math.round(((c.selling - c.purchase) / c.purchase) * 100) : 0;
-          return (
-            <div key={c.currency} className="bg-white rounded-xl p-3 border border-slate-200">
-              <p className="text-xs font-semibold text-slate-600">Valeur du stock en {currencyLabel(c.currency)}</p>
-              <div className="mt-2 space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-slate-500">Achat</span>
-                  <span className="text-lg font-bold">{formatMoney(c.purchase, c.currency)}</span>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-green-600">Vente</span>
-                  <span className="text-lg font-bold text-green-600">{formatMoney(c.selling, c.currency)}</span>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs text-amber-600">Marge estimée</span>
-                  <span className="text-lg font-bold text-amber-600">{margin}%</span>
-                </div>
-              </div>
-              <p className="text-xs text-slate-400 mt-2">(qté × prix) · marge = (vente - achat) / achat</p>
+      {/* Statistiques séparées : valeur d'achat et valeur de vente */}
+      <div className="space-y-3">
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-slate-700">Valeur d'achat du stock</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-xs text-slate-500">Total produits</p>
+              <p className="text-xl font-bold">{stats.total}</p>
+              <p className="mt-1 text-xs text-slate-400">Tous les produits</p>
             </div>
-          );
-        })}
+            {(stats.byCurrency.length === 0
+              ? [{ currency: primaryCurrency, purchase: 0, selling: 0 }]
+              : stats.byCurrency
+            ).map((c) => (
+              <div key={`purchase-${c.currency}`} className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
+                <p className="text-xs font-semibold text-slate-600">Achat · {currencyLabel(c.currency)}</p>
+                <p className="mt-2 text-xl font-bold text-slate-900">{formatMoney(c.purchase, c.currency)}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Équivalent : {formatMoney(convertAmount(c.purchase, c.currency, c.currency === 'USD' ? 'CDF' : 'USD'), c.currency === 'USD' ? 'CDF' : 'USD')}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-slate-700">Valeur de vente du stock</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {(stats.byCurrency.length === 0
+              ? [{ currency: primaryCurrency, purchase: 0, selling: 0 }]
+              : stats.byCurrency
+            ).map((c) => (
+              <div key={`selling-${c.currency}`} className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                <p className="text-xs font-semibold text-slate-600">Vente · {currencyLabel(c.currency)}</p>
+                <p className="mt-2 text-xl font-bold text-emerald-700">{formatMoney(c.selling, c.currency)}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Équivalent : {formatMoney(convertAmount(c.selling, c.currency, c.currency === 'USD' ? 'CDF' : 'USD'), c.currency === 'USD' ? 'CDF' : 'USD')}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Convertisseur de devises */}
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-800">Conversion de devises</h3>
+              <p className="text-xs text-slate-500">Taux configuré : 1 USD = {formatMoney(convertAmount(1, 'USD', 'CDF'), 'CDF')}</p>
+            </div>
+            <TrendingUp size={18} className="text-medical" />
+          </div>
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Montant à convertir</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={conversionAmount}
+                onChange={(e) => setConversionAmount(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Devise de départ</label>
+              <select
+                value={conversionFrom}
+                onChange={(e) => setConversionFrom(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2"
+              >
+                <option value="CDF">FC (CDF)</option>
+                <option value="USD">USD ($)</option>
+              </select>
+            </div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2">
+              <p className="text-xs text-slate-500">Résultat en {conversionFrom === 'CDF' ? 'USD ($)' : 'FC (CDF)'}</p>
+              <p className="text-lg font-bold text-slate-900">
+                {formatMoney(
+                  convertAmount(Math.max(0, toNumber(conversionAmount, 0)), conversionFrom, conversionFrom === 'CDF' ? 'USD' : 'CDF'),
+                  conversionFrom === 'CDF' ? 'USD' : 'CDF'
+                )}
+              </p>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-slate-400">Le taux est celui enregistré dans les paramètres de la pharmacie. La conversion ne modifie pas les prix enregistrés.</p>
+        </div>
       </div>
 
       {/* Alertes - basées sur le statut réel des produits */}
