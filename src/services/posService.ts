@@ -11,6 +11,7 @@ import api from '@/api/client';
 import { useAuthStore } from '@/store/useAuthStore';
 import { saleService } from './saleService';
 import { inventoryService } from './inventoryService';
+import { cdfPerUsd, normalizeCurrencies } from '@/lib/currency';
 
 // ============================================
 // TYPES - ALIGNÉS AVEC LE BACKEND
@@ -302,7 +303,7 @@ export class PosService {
   get total(): number {
     const rawTotal = this.cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
     if (this.config.sellByExchangeRate) {
-      return rawTotal / this.activeCurrency.exchangeRate;
+      return rawTotal / cdfPerUsd(normalizeCurrencies(this.config.currencies as any));
     }
     return rawTotal;
   }

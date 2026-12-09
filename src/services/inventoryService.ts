@@ -79,6 +79,10 @@ export interface ProductsSummary {
   expired: number;
   /** Valeurs monétaires séparées par devise (jamais additionnées entre devises) */
   by_currency: Record<string, CurrencyTotals>;
+  /** Mêmes totaux convertis dans chaque devise active (taux des paramètres) */
+  converted?: Record<string, CurrencyTotals>;
+  primary_currency?: string;
+  rates?: Record<string, number>;
 }
 
 interface MovementParams extends Record<string, unknown> {

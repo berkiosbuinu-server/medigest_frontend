@@ -791,11 +791,16 @@ export default function InventoryListView({
         selling: pickSelling(t),
       }))
       .sort((x, y) => x.currency.localeCompare(y.currency));
+    // Équivalents dans chaque devise active, selon le taux de change des paramètres
+    const converted = Object.entries(summaryData?.converted ?? {})
+      .map(([currency, t]) => ({ currency, purchase: t.total_value_purchase, selling: pickSelling(t) }))
+      .sort((x, y) => x.currency.localeCompare(y.currency));
     return {
       total,
       outOfStock: summaryData?.out_of_stock ?? 0,
       lowStock: summaryData?.low_stock ?? 0,
       byCurrency,
+      converted,
     };
   }, [summaryData, salesType]);
 
@@ -1382,6 +1387,11 @@ export default function InventoryListView({
           {stats.byCurrency.length === 0 ? <p className="text-xl font-bold">{formatMoney(0, primaryCurrency)}</p> : stats.byCurrency.map((c) => (
             <p key={c.currency} className="text-xl font-bold">{formatMoney(c.purchase, c.currency)}</p>
           ))}
+          {stats.converted.length > 0 && (
+            <p className="text-xs text-slate-500 mt-1">
+              ≈ {stats.converted.map((c) => formatMoney(c.purchase, c.currency)).join(' · ')}
+            </p>
+          )}
           <p className="text-xs text-slate-400 mt-1">(qté × prix achat)</p>
         </div>
         <div className="bg-green-50 rounded-xl p-3 border border-green-200">
@@ -1389,6 +1399,11 @@ export default function InventoryListView({
           {stats.byCurrency.length === 0 ? <p className="text-xl font-bold text-green-600">{formatMoney(0, primaryCurrency)}</p> : stats.byCurrency.map((c) => (
             <p key={c.currency} className="text-xl font-bold text-green-600">{formatMoney(c.selling, c.currency)}</p>
           ))}
+          {stats.converted.length > 0 && (
+            <p className="text-xs text-green-700 mt-1">
+              ≈ {stats.converted.map((c) => formatMoney(c.selling, c.currency)).join(' · ')}
+            </p>
+          )}
           <p className="text-xs text-green-500 mt-1">(qté × prix vente)</p>
         </div>
         <div className="bg-amber-50 rounded-xl p-3 border border-amber-200">

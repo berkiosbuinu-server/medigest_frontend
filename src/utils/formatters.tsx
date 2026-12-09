@@ -1,4 +1,5 @@
 // utils/formatters.ts
+import { convertRuntime } from '@/lib/currency';
 
 // Types de devises supportées
 export type Currency = 'CDF' | 'USD' | 'FC' | 'GNF' | 'XOF';
@@ -12,17 +13,7 @@ const currencyConfig: Record<Currency, { code: string; symbol: string; decimals:
   XOF: { code: 'XOF', symbol: 'FCFA', decimals: 0 }
 };
 
-// Taux de conversion (à remplacer par une API ou configuration dynamique)
-const conversionRates: Record<string, number> = {
-  'USD_CDF': 2500,
-  'CDF_USD': 0.0004,
-  'USD_XOF': 600,
-  'XOF_USD': 0.00167,
-  'USD_GNF': 8500,
-  'GNF_USD': 0.000118,
-  'CDF_XOF': 0.24, // 1 CDF = 0.24 XOF
-  'XOF_CDF': 4.17, // 1 XOF = 4.17 CDF
-};
+// Les taux de conversion viennent des paramètres de la pharmacie (voir '@/lib/currency').
 
 // Formatage de prix avec devise configurable
 export const formatPrice = (
@@ -87,13 +78,13 @@ export const formatWithConversion = (
   }
   
   let convertedPrice = price;
-  
+
   if (fromCurrency !== toCurrency) {
-    const key = `${fromCurrency}_${toCurrency}`;
-    const conversionRate = rate || conversionRates[key] || 1;
-    convertedPrice = price * conversionRate;
+    // `rate` (optionnel) = nombre d'unités de la devise cible pour 1 unité de la devise source ;
+    // sinon on utilise les taux enregistrés dans les paramètres.
+    convertedPrice = rate ? price * rate : convertRuntime(price, fromCurrency, toCurrency);
   }
-  
+
   return formatPrice(convertedPrice, toCurrency);
 };
 

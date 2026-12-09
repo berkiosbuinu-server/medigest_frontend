@@ -2,6 +2,7 @@
 import { memo } from 'react';
 import { Eye, Edit2, Package, CalendarClock } from 'lucide-react';
 import type { Product, SalesType, Category } from '@/types/inventory.types';
+import { canonCode, convertRuntime } from '@/lib/currency';
 
 interface ProductTableRowProps {
   product: Product;
@@ -144,6 +145,16 @@ function ProductTableRowImpl({
           <span className="font-bold text-medical">
             {formatPrice(sellingPrice, product.currency)}
           </span>
+          {sellingPrice > 0 && (() => {
+            // Équivalent dans l'autre devise principale, au taux des paramètres
+            const own = canonCode(product.currency);
+            const alt = own === 'USD' ? 'FC' : 'USD';
+            return (
+              <span className="text-xs text-slate-400">
+                ≈ {formatPrice(convertRuntime(sellingPrice, own, alt), alt)}
+              </span>
+            );
+          })()}
         </div>
         {salesType === 'both' && (product as any).selling_price_wholesale && (
           <div className="text-xs text-slate-400 mt-0.5">

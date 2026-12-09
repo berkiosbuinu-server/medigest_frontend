@@ -1,8 +1,9 @@
 // hooks/usePharmacyConfig.ts
 import { useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import api from '@/api/client';
 import type { PharmacyConfig, SalesType } from '@/types/inventory.types';
+import { convert, normalizeCurrencies, setRuntimeCurrencies, type CurrencyDef } from '@/lib/currency';
 
 interface UsePharmacyConfigReturn {
   config: PharmacyConfig | null;
@@ -10,6 +11,10 @@ interface UsePharmacyConfigReturn {
   error: Error | null;
   formatPrice: (price: number | string | undefined | null) => string;
   primaryCurrency: string;
+  /** Devises normalisées (exchangeRate = unités pour 1 USD) */
+  currencies: CurrencyDef[];
+  /** Convertit un montant selon les taux des paramètres */
+  convertAmount: (amount: number, from?: string | null, to?: string | null) => number;
   lowStockThreshold: number;
   expiryWarningDays: number;
   taxRate: number;
@@ -41,9 +46,8 @@ const DEFAULT_CONFIG: Partial<PharmacyConfig> = {
     value: 25,
   },
   currencies: [
-    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 1 },
-    { code: 'USD', symbol: '$', isActive: false, exchangeRate: 2500 },
-    { code: 'EUR', symbol: '€', isActive: false, exchangeRate: 2700 },
+    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2500 },
+    { code: 'USD', symbol: '$', isActive: true, exchangeRate: 1 },
   ],
   calcul_auto_prix: true,
   marge_par_defaut: 25,
@@ -248,6 +252,15 @@ export function usePharmacyConfig(pharmacyId?: string): UsePharmacyConfigReturn 
     return mergedConfig;
   }, [pharmacyData, pharmacyId]);
 
+  const currencies = useMemo(() => normalizeCurrencies(config?.currencies as any), [config]);
+  useEffect(() => {
+    setRuntimeCurrencies(currencies);
+  }, [currencies]);
+  const convertAmount = useMemo(
+    () => (amount: number, from?: string | null, to?: string | null) => convert(amount, from, to, currencies),
+    [currencies],
+  );
+
   // Récupération des valeurs avec fallback
   const primaryCurrency = useMemo(() => {
     return config?.primaryCurrency || DEFAULT_CONFIG.primaryCurrency || 'CDF';
@@ -359,6 +372,8 @@ export function usePharmacyConfig(pharmacyId?: string): UsePharmacyConfigReturn 
     error: error as Error | null,
     formatPrice,
     primaryCurrency,
+    currencies,
+    convertAmount,
     lowStockThreshold,
     expiryWarningDays,
     taxRate,

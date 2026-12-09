@@ -34,6 +34,7 @@ import FacturePrinter from '../sales/views/FacturePrinter';
 import { useAuthStore } from '@/store/useAuthStore';
 import api from '@/api/client';
 import { useSaleStore } from '@/store/saleStore';
+import { cdfPerUsd, normalizeCurrencies } from '@/lib/currency';
 
 // ============================================
 // TYPES
@@ -601,6 +602,9 @@ const VendorPos = observer(() => {
     return currency || { code: 'CDF', symbol: 'FC', exchangeRate: 1, isActive: true };
   }, [config.currencies, config.primaryCurrency]);
 
+  // Taux des paramètres : nombre de FC pour 1 USD (indépendant de la devise principale choisie)
+  const usdRate = useMemo(() => cdfPerUsd(normalizeCurrencies(config.currencies as any)), [config.currencies]);
+
   const subtotalCDF = useMemo(() => {
     return cart.reduce((acc, item) => {
       const itemPrice = (item.unitPrice || 0) * (item.quantity || 0);
@@ -610,10 +614,10 @@ const VendorPos = observer(() => {
   }, [cart]);
 
   const totalCDF = useMemo(() => subtotalCDF * (1 - (globalDiscount / 100)), [subtotalCDF, globalDiscount]);
-  const totalUSD = useMemo(() => totalCDF / activeCurrency.exchangeRate, [totalCDF, activeCurrency.exchangeRate]);
-  const subtotalUSD = useMemo(() => subtotalCDF / activeCurrency.exchangeRate, [subtotalCDF, activeCurrency.exchangeRate]);
+  const totalUSD = useMemo(() => totalCDF / usdRate, [totalCDF, usdRate]);
+  const subtotalUSD = useMemo(() => subtotalCDF / usdRate, [subtotalCDF, usdRate]);
   const discountAmountCDF = useMemo(() => subtotalCDF * (globalDiscount / 100), [subtotalCDF, globalDiscount]);
-  const discountAmountUSD = useMemo(() => discountAmountCDF / activeCurrency.exchangeRate, [discountAmountCDF, activeCurrency.exchangeRate]);
+  const discountAmountUSD = useMemo(() => discountAmountCDF / usdRate, [discountAmountCDF, usdRate]);
   const totalItems = useMemo(() => cart.reduce((acc, item) => acc + (item.quantity || 0), 0), [cart]);
 
   const filteredProductsForModal = useMemo(() => {
@@ -990,7 +994,7 @@ const VendorPos = observer(() => {
             inputRef={searchInputRef}
             currencyMode={currencyMode}
             currencies={config.currencies}
-            exchangeRate={activeCurrency.exchangeRate}
+            exchangeRate={usdRate}
             lowStockThreshold={lowStockThreshold}
             expiryWarningDays={expiryWarningDays}
           />
@@ -1085,7 +1089,7 @@ const VendorPos = observer(() => {
         isProcessing={isProcessing || isProcessingSale}
         currencyMode={currencyMode}
         currencies={config.currencies}
-        exchangeRate={activeCurrency.exchangeRate}
+        exchangeRate={usdRate}
         totalCDF={totalCDF}
         totalUSD={totalUSD}
         subtotalCDF={subtotalCDF}
@@ -1152,7 +1156,7 @@ const VendorPos = observer(() => {
                           {currencyMode === 'cdf_only'
                             ? `${config.currencies.find(c => c.code === 'CDF')?.symbol || 'FC'} ${(product.selling_price || 0).toFixed(2)}`
                             : currencyMode === 'usd_only'
-                              ? `${config.currencies.find(c => c.code === 'USD')?.symbol || '$'} ${((product.selling_price || 0) / activeCurrency.exchangeRate).toFixed(2)}`
+                              ? `${config.currencies.find(c => c.code === 'USD')?.symbol || '$'} ${((product.selling_price || 0) / usdRate).toFixed(2)}`
                               : `${config.currencies.find(c => c.code === 'CDF')?.symbol || 'FC'} ${(product.selling_price || 0).toFixed(2)}`
                           }
                         </p>

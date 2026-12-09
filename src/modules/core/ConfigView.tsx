@@ -1,5 +1,6 @@
 // pages/ConfigView.tsx
 import React, { useState, useEffect, useMemo } from 'react';
+import { normalizeCurrencies, setRuntimeCurrencies } from '@/lib/currency';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/useAuthStore';
 import api from '@/api/client';
@@ -421,7 +422,7 @@ const ConfigView: React.FC = () => {
       
       // Appliquer la configuration
       if (config.workingHours) setWorkingHours(config.workingHours);
-      if (config.currencies) setCurrencies(config.currencies);
+      if (config.currencies) setCurrencies(normalizeCurrencies(config.currencies as any) as CurrencyConfig[]);
       if (config.primaryCurrency) setPrimaryCurrency(config.primaryCurrency);
       if (config.taxRate) setTaxRate(config.taxRate);
       if (config.marginConfig) setMarginConfig(config.marginConfig);
@@ -611,7 +612,30 @@ const ConfigView: React.FC = () => {
   
   // Mettre à jour les devises
   const updateCurrencies = async () => {
-    await savePharmacyConfig({ currencies, primaryCurrency });
+    // USD est la devise de référence : toujours 1. Les autres : nombre d'unités pour 1 USD.
+    const cleaned = currencies.map((c) => ({
+      ...c,
+      code: String(c.code || '').trim().toUpperCase(),
+      exchangeRate: c.code === 'USD' ? 1 : Number(c.exchangeRate),
+    }));
+    const bad = cleaned.find((c) => !(c.exchangeRate > 0));
+    if (bad) {
+      toast.error(`Le taux de change de ${bad.code || 'la devise'} doit être supérieur à 0`);
+      return;
+    }
+    if (!cleaned.some((c) => c.isActive)) {
+      toast.error('Au moins une devise doit être active');
+      return;
+    }
+    const primary = cleaned.find((c) => c.code === primaryCurrency && c.isActive)
+      ? primaryCurrency
+      : cleaned.find((c) => c.isActive)!.code;
+    setCurrencies(cleaned);
+    setPrimaryCurrency(primary);
+    await savePharmacyConfig({ currencies: cleaned, primaryCurrency: primary });
+    // Le nouveau taux doit s'appliquer partout (stock, ventes, caisse, rapports…)
+    setRuntimeCurrencies(cleaned);
+    queryClient.invalidateQueries();
   };
   
   // Sauvegarder la configuration des taxes et marges
@@ -1181,6 +1205,7 @@ const ConfigView: React.FC = () => {
                         <Label>Code</Label>
                         <Input
                           value={currency.code}
+                          readOnly={currency.code === 'USD' || currency.code === 'CDF'}
                           onChange={(e) => {
                             const newCurrencies = [...currencies];
                             newCurrencies[index].code = e.target.value.toUpperCase();
@@ -1203,9 +1228,11 @@ const ConfigView: React.FC = () => {
                     
                     {currency.code !== 'USD' && (
                       <div className="mt-4">
-                        <Label>Taux de change (1 USD = ?)</Label>
+                        <Label>Taux de change (1 USD = ? {currency.code})</Label>
                         <Input
                           type="number"
+                          min={0}
+                          step="any"
                           value={currency.exchangeRate}
                           onChange={(e) => {
                             const newCurrencies = [...currencies];
@@ -1214,7 +1241,8 @@ const ConfigView: React.FC = () => {
                           }}
                         />
                         <p className="text-xs text-muted-foreground mt-1">
-                          Exemple: 1 USD = {currency.exchangeRate} {currency.code}
+                          1 USD = {currency.exchangeRate} {currency.code}
+                          {currency.exchangeRate > 0 && ` · 1 ${currency.code} = ${(1 / currency.exchangeRate).toLocaleString('fr-FR', { maximumFractionDigits: 6 })} USD`}
                         </p>
                       </div>
                     )}
