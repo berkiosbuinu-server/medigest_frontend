@@ -596,12 +596,6 @@ const VendorPos = observer(() => {
     return 'both';
   }, [config.currencies]);
 
-  const activeCurrency = useMemo(() => {
-    const currencies = config.currencies || [];
-    const currency = currencies.find(c => c.code === config.primaryCurrency);
-    return currency || { code: 'CDF', symbol: 'FC', exchangeRate: 1, isActive: true };
-  }, [config.currencies, config.primaryCurrency]);
-
   // Taux des paramètres : nombre de FC pour 1 USD (indépendant de la devise principale choisie)
   const usdRate = useMemo(() => cdfPerUsd(normalizeCurrencies(config.currencies as any)), [config.currencies]);
 
