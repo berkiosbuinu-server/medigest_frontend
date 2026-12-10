@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeftRight, Landmark, Info, Settings } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useCurrencyConfig } from '@/hooks/useCurrencyConfig';
+import { useActivePharmacy } from '@/hooks/useActivePharmacy';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 
@@ -23,7 +24,11 @@ const parseAmount = (raw: string): number => {
 
 export default function ExchangeOffice() {
   const { user } = useAuthStore();
-  const { currencies, isLoading, error, convertAmount } = useCurrencyConfig(user?.pharmacy_id ?? undefined);
+  // Même résolution que les autres écrans : pharmacie de l'utilisateur, sinon pharmacie active
+  const { id: activePharmacyId, isLoading: isLoadingPharmacy } = useActivePharmacy();
+  const pharmacyId = user?.pharmacy_id || activePharmacyId || undefined;
+  const { currencies, isLoading: isLoadingConfig, error, convertAmount } = useCurrencyConfig(pharmacyId);
+  const isLoading = isLoadingConfig || (!pharmacyId && isLoadingPharmacy);
 
   // Seules les devises actives ET dont le taux est défini au serveur (> 0) sont utilisables.
   const usable = useMemo(
