@@ -209,7 +209,7 @@ const menuGroups: MenuGroup[] = [
   {
     title: "Support",
     items: [
-      { icon: <HelpCircle size={20}/>, label: 'Aide', href: '/help', roles: ["admin", "gestionnaire", "pharmacien", "caissier", "vendeur", "comptable", "stockiste", "preparateur"] }
+      { icon: <HelpCircle size={20}/>, label: "Guide d'utilisation", href: '/guide', roles: ["admin", "gestionnaire", "pharmacien", "caissier", "vendeur", "comptable", "stockiste", "preparateur"] }
     ]
   }
 ];

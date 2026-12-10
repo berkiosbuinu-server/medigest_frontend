@@ -37,6 +37,7 @@ import PaymentPage from '@/pages/PaymentPage';
 import PaymentSuccessPage from '@/pages/PaymentSuccessPage';
 import ConfigViewWrapper from '@/modules/core/ConfigViewWrapper';
 import ExchangeOffice from '@/modules/exchange/ExchangeOffice';
+import UserGuide from '@/modules/guide/UserGuide';
 import FactureManager from '@/modules/sales/views/FactureManager';
 import Rapports from '@/modules/sales/views/Rapports';
 import Historique from '@/modules/sales/views/Historique';
@@ -334,6 +335,11 @@ export default function AppRoutes() {
       {/* CAISSE : caissiers désignés + admins (les vendeurs-caissiers ont un cadre dédié) */}
       <Route path="/cash-register" element={<CashRegisterLayout />}>
         <Route index element={<CashRegisterPage />} />
+      </Route>
+
+      {/* GUIDE D'UTILISATION (guides .md dans modules/guide/content) */}
+      <Route path="/guide" element={<AdminLayout />}>
+        <Route index element={<UserGuide />} />
       </Route>
 
       {/* BUREAU DE CHANGE : conversion pure selon les taux des paramètres (rien n'est enregistré) */}

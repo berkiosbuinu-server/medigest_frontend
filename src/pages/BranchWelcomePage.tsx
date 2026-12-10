@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2,
   ClipboardList,
@@ -14,11 +14,13 @@ import {
   Settings,
   ArrowRight,
   Repeat,
+  BookOpen,
   LogOut,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { usePharmacy } from '@/contexts/PharmacyContext';
+import UserGuide from '@/modules/guide/UserGuide';
 
 interface ActionCard {
   label: string;
@@ -123,6 +125,13 @@ function readStoredBranchName(): string | null {
 
 export default function BranchWelcomePage() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'guide' ? 'guide' : 'accueil';
+  const setTab = (t: 'accueil' | 'guide') => {
+    const next = new URLSearchParams(params);
+    if (t === 'guide') next.set('tab', 'guide'); else { next.delete('tab'); next.delete('guide'); }
+    setParams(next, { replace: true });
+  };
   const { user, logout } = useAuthStore();
   const { currentBranch } = usePharmacy();
 
@@ -158,6 +167,27 @@ export default function BranchWelcomePage() {
         <p className="mt-2 text-blue-100">Vous êtes connecté à cette succursale. Tout ce que vous ferez s'y appliquera.</p>
       </div>
 
+      <div className="flex gap-1 border-b border-slate-200 mb-6" role="tablist">
+        {([['accueil', 'Accueil', Building2], ['guide', "Guide d'utilisation", BookOpen]] as const).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition ${
+              tab === id ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Icon size={16} /> {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'guide' ? (
+        <UserGuide />
+      ) : (
+      <>
       <h2 className="text-xl font-semibold text-slate-800 mb-4">Que voulez-vous faire ?</h2>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -190,6 +220,8 @@ export default function BranchWelcomePage() {
             <Repeat size={16} /> Changer de succursale
           </button>
         </div>
+      )}
+      </>
       )}
     </div>
   );
