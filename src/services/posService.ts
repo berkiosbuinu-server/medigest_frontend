@@ -303,7 +303,8 @@ export class PosService {
   get total(): number {
     const rawTotal = this.cart.reduce((acc, item) => acc + item.unitPrice * item.quantity, 0);
     if (this.config.sellByExchangeRate) {
-      return rawTotal / cdfPerUsd(normalizeCurrencies(this.config.currencies as any));
+      const rate = cdfPerUsd(normalizeCurrencies(this.config.currencies as any));
+      return rate > 0 ? rawTotal / rate : rawTotal;
     }
     return rawTotal;
   }

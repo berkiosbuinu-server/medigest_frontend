@@ -25,7 +25,7 @@ import {
   Home, LayoutDashboard, Menu, X, LogOut, ChevronDown,
   DollarSign, HelpCircle, History, ShoppingBag,
   LineChart, CreditCard, UsersRound, TruckIcon,
-  Calculator, Crown, ClipboardList,
+  Calculator, Crown, ClipboardList, Landmark,
   BarChart3, Receipt,
   ChartBar, ChartPie, ChartLine, FileBarChart, Building2
 } from 'lucide-react';
@@ -171,7 +171,8 @@ const menuGroups: MenuGroup[] = [
       { icon: <BadgeEuro size={20}/>, label: "Chiffre d'Affaires", href: '/finance', roles: ["admin", "comptable", "gestionnaire"] },
       { icon: <DollarSign size={20}/>, label: 'Dépenses', href: '/expenses', roles: ["admin", "comptable", "gestionnaire"] },
       { icon: <TrendingUp size={20}/>, label: 'Bénéfices', href: '/profits', roles: ["admin", "comptable"] },
-      { icon: <Wallet size={20}/>, label: 'Caisse', href: '/cash-register', roles: ["admin", "gestionnaire", "pharmacien", "comptable", "caissier"] }
+      { icon: <Wallet size={20}/>, label: 'Caisse', href: '/cash-register', roles: ["admin", "gestionnaire", "pharmacien", "comptable", "caissier"] },
+      { icon: <Landmark size={20}/>, label: 'Bureau de change', href: '/bureau-de-change', roles: ["admin", "gestionnaire", "pharmacien", "comptable", "caissier"] }
     ]
   },
   {

@@ -290,7 +290,7 @@ const ConfigView: React.FC = () => {
   });
   
   const [currencies, setCurrencies] = useState<CurrencyConfig[]>([
-    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 2300 },
+    { code: 'CDF', symbol: 'FC', isActive: true, exchangeRate: 0 },
     { code: 'USD', symbol: '$', isActive: true, exchangeRate: 1 },
   ]);
   
@@ -618,9 +618,9 @@ const ConfigView: React.FC = () => {
       code: String(c.code || '').trim().toUpperCase(),
       exchangeRate: c.code === 'USD' ? 1 : Number(c.exchangeRate),
     }));
-    const bad = cleaned.find((c) => !(c.exchangeRate > 0));
+    const bad = cleaned.find((c) => !(c.exchangeRate >= 0));
     if (bad) {
-      toast.error(`Le taux de change de ${bad.code || 'la devise'} doit être supérieur à 0`);
+      toast.error(`Le taux de change de ${bad.code || 'la devise'} ne peut pas être négatif`);
       return;
     }
     if (!cleaned.some((c) => c.isActive)) {
@@ -1241,6 +1241,7 @@ const ConfigView: React.FC = () => {
                         />
                         <p className="text-xs text-muted-foreground mt-1">
                           1 USD = {currency.exchangeRate} {currency.code}
+                          {currency.exchangeRate === 0 && ' · taux non défini (la conversion est désactivée pour cette devise)'}
                           {currency.exchangeRate > 0 && ` · 1 ${currency.code} = ${(1 / currency.exchangeRate).toLocaleString('fr-FR', { maximumFractionDigits: 6 })} USD`}
                         </p>
                       </div>

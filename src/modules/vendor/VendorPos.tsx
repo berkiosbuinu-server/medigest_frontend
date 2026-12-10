@@ -608,10 +608,10 @@ const VendorPos = observer(() => {
   }, [cart]);
 
   const totalCDF = useMemo(() => subtotalCDF * (1 - (globalDiscount / 100)), [subtotalCDF, globalDiscount]);
-  const totalUSD = useMemo(() => totalCDF / usdRate, [totalCDF, usdRate]);
-  const subtotalUSD = useMemo(() => subtotalCDF / usdRate, [subtotalCDF, usdRate]);
+  const totalUSD = useMemo(() => (usdRate > 0 ? totalCDF / usdRate : 0), [totalCDF, usdRate]);
+  const subtotalUSD = useMemo(() => (usdRate > 0 ? subtotalCDF / usdRate : 0), [subtotalCDF, usdRate]);
   const discountAmountCDF = useMemo(() => subtotalCDF * (globalDiscount / 100), [subtotalCDF, globalDiscount]);
-  const discountAmountUSD = useMemo(() => discountAmountCDF / usdRate, [discountAmountCDF, usdRate]);
+  const discountAmountUSD = useMemo(() => (usdRate > 0 ? discountAmountCDF / usdRate : 0), [discountAmountCDF, usdRate]);
   const totalItems = useMemo(() => cart.reduce((acc, item) => acc + (item.quantity || 0), 0), [cart]);
 
   const filteredProductsForModal = useMemo(() => {
