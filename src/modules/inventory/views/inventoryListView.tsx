@@ -1,5 +1,6 @@
 // components/inventory/InventoryListView.tsx
 import { formatMoney, normalizeCurrency, currencyLabel, PRODUCT_CURRENCIES } from '../../formatters';
+import { getRate } from '@/lib/currency';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
@@ -189,7 +190,7 @@ export default function InventoryListView({
   }, [initialBranchId, activeDefaultBranchId]);
 
   // Configuration de la pharmacie
-  const { config, salesType, primaryCurrency, defaultMargin, isAutomaticPricing, automaticPricingMethod, automaticPricingValue, taxRate, lowStockThreshold, convertAmount } = usePharmacyConfig(effectivePharmacyId);
+  const { config, salesType, primaryCurrency, defaultMargin, isAutomaticPricing, automaticPricingMethod, automaticPricingValue, taxRate, lowStockThreshold, convertAmount, currencies } = usePharmacyConfig(effectivePharmacyId);
   
   // Utilisation de useAlerts avec les bonnes options - ne récupérer que refresh
   const { refresh: refreshAlerts } = useAlerts({
@@ -799,6 +800,18 @@ export default function InventoryListView({
     };
   }, [summaryData, salesType]);
 
+  // Équivalence FC <-> USD : uniquement quand le stock est dans UNE seule devise.
+  // Avec plusieurs devises (ex. FC et USD), chaque devise a sa propre carte, sans équivalence.
+  // Les taux viennent uniquement des paramètres (aucun taux inventé : 0 = non défini).
+  const showEquivalent = stats.byCurrency.length <= 1;
+  const equivalentLabel = (amount: number, currency: string): string => {
+    const target = normalizeCurrency(currency) === 'USD' ? 'CDF' : 'USD';
+    const rFrom = getRate(currencies, currency);
+    const rTo = getRate(currencies, target);
+    if (!rFrom || !rTo) return `Équivalent ${target === 'USD' ? 'USD' : 'FC'} : taux non défini`;
+    return `Équivalent : ${formatMoney(convertAmount(amount, currency, target), target)}`;
+  };
+
   // Type de vente label
   const salesTypeLabel = useMemo(() => {
     if (salesType === 'wholesale') return 'Vente en gros';
@@ -1387,9 +1400,11 @@ export default function InventoryListView({
               <div key={`purchase-${c.currency}`} className="rounded-xl border border-blue-200 bg-blue-50/50 p-3">
                 <p className="text-xs font-semibold text-slate-600">Achat · {currencyLabel(c.currency)}</p>
                 <p className="mt-2 text-xl font-bold text-slate-900">{formatMoney(c.purchase, c.currency)}</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Équivalent : {formatMoney(convertAmount(c.purchase, c.currency, c.currency === 'USD' ? 'CDF' : 'USD'), c.currency === 'USD' ? 'CDF' : 'USD')}
-                </p>
+                {showEquivalent && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {equivalentLabel(c.purchase, c.currency)}
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -1405,9 +1420,11 @@ export default function InventoryListView({
               <div key={`selling-${c.currency}`} className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
                 <p className="text-xs font-semibold text-slate-600">Vente · {currencyLabel(c.currency)}</p>
                 <p className="mt-2 text-xl font-bold text-emerald-700">{formatMoney(c.selling, c.currency)}</p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Équivalent : {formatMoney(convertAmount(c.selling, c.currency, c.currency === 'USD' ? 'CDF' : 'USD'), c.currency === 'USD' ? 'CDF' : 'USD')}
-                </p>
+                {showEquivalent && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {equivalentLabel(c.selling, c.currency)}
+                  </p>
+                )}
               </div>
             ))}
           </div>
