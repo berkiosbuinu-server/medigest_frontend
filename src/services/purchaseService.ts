@@ -91,6 +91,21 @@ export interface PurchaseCreateInput {
   items: PurchaseItemInput[];
 }
 
+export interface PurchaseReceiveLineInput {
+  item_id: string;
+  quantity_received: number;
+  batch_number?: string;
+  expiry_date?: string; // YYYY-MM-DD
+}
+
+export interface PurchaseReceiveInput {
+  /** Omis : tout le reliquat est reçu. */
+  items?: PurchaseReceiveLineInput[];
+  delivery_date?: string;
+  delivery_notes?: string;
+  update_purchase_price?: boolean;
+}
+
 export interface PurchaseListParams {
   skip?: number;
   limit?: number;
@@ -179,6 +194,18 @@ export const purchaseService = {
 
   async create(payload: PurchaseCreateInput, pharmacyId?: string, branchId?: string): Promise<Purchase> {
     const { data } = await api.post('/purchases/', payload, scope(pharmacyId, branchId));
+    return data;
+  },
+
+  /** Réceptionne un approvisionnement : le serveur incrémente le stock et trace le mouvement. */
+  async receive(id: string, payload: PurchaseReceiveInput = {}, pharmacyId?: string, branchId?: string): Promise<Purchase> {
+    const { data } = await api.post(`/purchases/${id}/receive`, payload, scope(pharmacyId, branchId));
+    return data;
+  },
+
+  /** Annule une commande non encore livrée (sans effet sur le stock). */
+  async cancel(id: string, pharmacyId?: string, branchId?: string): Promise<Purchase> {
+    const { data } = await api.post(`/purchases/${id}/cancel`, undefined, scope(pharmacyId, branchId));
     return data;
   },
 

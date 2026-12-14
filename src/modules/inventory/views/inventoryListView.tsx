@@ -601,8 +601,10 @@ export default function InventoryListView({
       });
 
       if (formMode === 'edit' && formData.id) {
+        // La quantité n'est jamais envoyée en modification : le stock évolue uniquement via l'approvisionnement
+        const { quantity: _ignoredQuantity, ...payloadWithoutQuantity } = payload;
         const updatePayload: ProductUpdate = {
-          ...payload,
+          ...payloadWithoutQuantity,
           pharmacy_id: effectivePharmacyId,
           branch_id: effectiveBranchId || undefined,
         };
@@ -1009,7 +1011,7 @@ export default function InventoryListView({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <label className="mb-1 block text-sm font-medium text-slate-700">
-                  Quantité
+                  {formMode === 'edit' ? 'Quantité en stock' : 'Quantité'}
                 </label>
                 <input
                   type="number"
@@ -1017,8 +1019,15 @@ export default function InventoryListView({
                   step="1"
                   value={formData.quantity}
                   onChange={(e) => setFormData(prev => ({ ...prev, quantity: toNumber(e.target.value, 0) }))}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-medical"
+                  disabled={formMode === 'edit'}
+                  title={formMode === 'edit' ? "Le stock se modifie uniquement via l'onglet Approvisionnement" : undefined}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-medical disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
                 />
+                {formMode === 'edit' && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Non modifiable ici : utilisez l'onglet « Approvisionnement » pour augmenter le stock.
+                  </p>
+                )}
               </div>
 
               <div>
