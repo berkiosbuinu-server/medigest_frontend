@@ -56,21 +56,32 @@ import BranchWelcomePage from '@/pages/BranchWelcomePage';
 import CashRegisterPage from '@/modules/cash-register/CashRegisterPage';
 import PurchasesPage from '@/modules/purchases/PurchasesPage';
 import Suppliers from '@/modules/inventory/views/Suppliers';
+import { usePurchaseContext } from '@/modules/purchases/usePurchaseContext';
 
 // ========== COMPOSANTS WRAPPERS ==========
 
 const InventoryWrapper = () => {
-  const { user } = useAuthStore();
-  
-  if (!user?.pharmacy_id) {
+  // Pharmacie + branche avec lesquelles l'utilisateur s'est connecté / qu'il a choisies
+  const { pharmacyId, branchId, isLoading } = usePurchaseContext();
+
+  if (isLoading && !pharmacyId && !branchId) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
-        <p className="text-slate-500">Aucune pharmacie sélectionnée</p>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
       </div>
     );
   }
-  
-  return <Inventory pharmacyId={user.pharmacy_id} />;
+
+  if (!pharmacyId && !branchId) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <p className="text-slate-500">Aucune branche sélectionnée</p>
+      </div>
+    );
+  }
+
+  // key : relance l'inventaire si l'utilisateur change de branche
+  return <Inventory key={branchId ?? pharmacyId} pharmacyId={pharmacyId ?? ''} branchId={branchId} />;
 };
 
 const MonitoringWrapper = () => {

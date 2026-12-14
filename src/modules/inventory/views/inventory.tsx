@@ -69,6 +69,7 @@ interface InventorySession {
 
 interface InventoryProps {
   pharmacyId: string;
+  branchId?: string;
   sessionId?: string;
 }
 
@@ -121,7 +122,7 @@ interface ServerInventoryResponse {
   recommendations: string[];
 }
 
-const Inventory = ({ pharmacyId, sessionId }: InventoryProps) => {
+const Inventory = ({ pharmacyId, branchId, sessionId }: InventoryProps) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -140,7 +141,7 @@ const Inventory = ({ pharmacyId, sessionId }: InventoryProps) => {
     } else {
       startNewSession();
     }
-  }, [pharmacyId, sessionId]);
+  }, [pharmacyId, branchId, sessionId]);
 
   // Transforme la réponse du serveur en format frontend
   const transformServerResponse = (data: ServerInventoryResponse): InventorySession => {
@@ -230,7 +231,8 @@ const Inventory = ({ pharmacyId, sessionId }: InventoryProps) => {
     try {
       // Appel direct au endpoint /inventory/start
       const response = await api.post('/inventory/start', {
-        pharmacyId: pharmacyId,
+        pharmacyId: pharmacyId || undefined,
+        branchId: branchId || undefined,
         date: new Date().toISOString()
       });
       
