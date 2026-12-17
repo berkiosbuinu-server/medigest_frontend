@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/useToast';
 import { useSaleStore, type LocalSale } from '@/store/saleStore';
 import { type SaleResponse } from '@/services/saleService';
 import { formatCurrency, formatDate } from '@/utils/formatters';
+import TopProduits from './TopProduits';
 
 interface ProductSales {
   id: string;
@@ -646,40 +647,11 @@ export default function Rapports() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {reportType === 'sales' && (
             <>
-              <div className="lg:col-span-2">
-                <div className="bg-white rounded-2xl border border-slate-100">
-                  <div className="border-b border-slate-100 p-5">
-                    <h2 className="flex items-center gap-2 text-lg font-black text-slate-800">
-                      <BarChart3 size={20} className="text-blue-600" />
-                      Top 10 des produits
-                    </h2>
-                  </div>
-                  <div className="p-5">
-                    <div className="space-y-1">
-                      {stats.products.slice(0, 10).map((product, index) => (
-                        <div key={product.id} className="flex items-center justify-between py-2 hover:bg-slate-50 px-2 rounded-lg transition-colors">
-                          <div className="flex items-center gap-3">
-                            <span className="text-sm font-medium text-slate-400 w-6">#{index + 1}</span>
-                            <div>
-                              <p className="font-medium text-slate-700">{product.name}</p>
-                              <p className="text-xs text-slate-400">{product.category || 'Produit'}</p>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-bold text-blue-600">{product.quantity} vendus</p>
-                            <p className="text-xs text-slate-400">{formatCurrency(product.revenue)}</p>
-                          </div>
-                        </div>
-                      ))}
-                      {stats.products.length === 0 && (
-                        <p className="text-center text-slate-400 py-8">Aucune donnée disponible</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              <div className="lg:col-span-3">
+                <TopProduits />
               </div>
 
-              <div>
+              <div className="lg:col-span-3">
                 <div className="bg-white rounded-2xl border border-slate-100">
                   <div className="border-b border-slate-100 p-5">
                     <h2 className="flex items-center gap-2 text-lg font-black text-slate-800">
