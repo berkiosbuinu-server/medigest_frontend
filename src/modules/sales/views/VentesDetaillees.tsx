@@ -29,6 +29,11 @@ type PeriodMode = 'day' | 'week' | 'month' | 'year';
 
 type Amounts = Record<string, number>; // montant par devise
 
+interface StockAtPeriod {
+  opening?: number;
+  closing?: number;
+}
+
 interface SoldLine {
   key: string;
   saleId: string;
@@ -52,7 +57,8 @@ interface ProductAgg {
   productId: string;
   name: string;
   code: string;
-  currentStock: number | null; // reste actuel (null si inconnu)
+  openingStock: number | null; // stock AVANT les ventes de la période
+  closingStock: number | null; // reste à la fin de la période
   soldQuantity: number;
   amounts: Amounts;
   users: UserAgg[];
@@ -137,6 +143,8 @@ export default function VentesDetaillees() {
 
   const [rawSales, setRawSales] = useState<any[]>([]);
   const [stock, setStock] = useState<Map<string, ProductStock>>(new Map());
+  // Stock reconstitué depuis les mouvements (null = service indisponible → estimation)
+  const [stockAtPeriod, setStockAtPeriod] = useState<Map<string, StockAtPeriod> | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -223,11 +231,31 @@ export default function VentesDetaillees() {
           console.error('Erreur chargement stock (ventes détaillées):', stockError);
         }
 
+        // Stock avant ventes / à la fin de la période (depuis les mouvements de stock)
+        let periodStock: Map<string, StockAtPeriod> | null = null;
+        try {
+          const res = await api.get('/sales/stock-at-period', {
+            params: { start_date: toServerDate(range.start), end_date: toServerDate(range.end) },
+          });
+          periodStock = new Map(
+            (res.data?.items || []).map((row: any) => [
+              String(row.product_id),
+              {
+                opening: row.opening_stock === undefined ? undefined : Number(row.opening_stock),
+                closing: row.closing_stock === undefined ? undefined : Number(row.closing_stock),
+              },
+            ])
+          );
+        } catch (periodError) {
+          console.error('Erreur chargement stock de la période:', periodError);
+        }
+
         // Ignorer une réponse obsolète (changement de période pendant le chargement)
         if (myRequest !== requestId.current) return;
 
         setRawSales(all);
         setStock(new Map(inventory.map((p) => [p.id, p])));
+        setStockAtPeriod(periodStock);
         setLastUpdate(new Date());
       } catch (e: any) {
         if (myRequest !== requestId.current) return;
@@ -263,6 +291,19 @@ export default function VentesDetaillees() {
   const { products, userTotals, grandQuantity, grandAmounts, lineCount } = useMemo(() => {
     const productMap = new Map<string, ProductAgg>();
 
+    // Stock avant ventes et reste : mouvements de stock si disponibles,
+    // sinon stock actuel (produit sans mouvement) ; estimation en dernier recours.
+    const resolveStock = (productId: string): { opening: number | null; closing: number | null } => {
+      const current = stock.has(productId) ? Number(stock.get(productId)!.quantity) || 0 : null;
+      if (stockAtPeriod) {
+        const row = stockAtPeriod.get(productId);
+        const opening = row?.opening ?? current;
+        const closing = row?.closing ?? opening;
+        return { opening, closing };
+      }
+      return { opening: null, closing: current }; // opening estimé plus bas
+    };
+
     for (const sale of rawSales) {
       if (sale.status && sale.status !== 'completed') continue; // retours/annulations exclus
       const ts = new Date(sale.created_at).getTime();
@@ -282,11 +323,13 @@ export default function VentesDetaillees() {
         let agg = productMap.get(productId);
         if (!agg) {
           const st = stock.get(productId);
+          const { opening, closing } = resolveStock(productId);
           agg = {
             productId,
             name: item.product_name || st?.name || `Produit ${productId.slice(-6)}`,
             code: item.product_code || st?.code || '',
-            currentStock: st ? Number(st.quantity) || 0 : null,
+            openingStock: opening,
+            closingStock: closing,
             soldQuantity: 0,
             amounts: {},
             users: [],
@@ -328,7 +371,8 @@ export default function VentesDetaillees() {
             productId: id,
             name: st.name,
             code: st.code,
-            currentStock: Number(st.quantity) || 0,
+            openingStock: resolveStock(id).opening,
+            closingStock: resolveStock(id).closing,
             soldQuantity: 0,
             amounts: {},
             users: [],
@@ -340,6 +384,10 @@ export default function VentesDetaillees() {
 
     const list = Array.from(productMap.values());
     list.forEach((p) => {
+      // Repli : service de stock indisponible → stock initial estimé (reste + vendu)
+      if (p.openingStock === null && p.closingStock !== null) {
+        p.openingStock = p.closingStock + p.soldQuantity;
+      }
       p.users.sort((a, b) => b.quantity - a.quantity);
       p.lines.sort((a, b) => b.timestamp - a.timestamp);
     });
@@ -372,7 +420,7 @@ export default function VentesDetaillees() {
       grandAmounts: grandAmts,
       lineCount: lines,
     };
-  }, [rawSales, stock, showUnsold]);
+  }, [rawSales, stock, stockAtPeriod, showUnsold]);
 
   // Couleur stable par utilisateur
   const colorByUser = useMemo(() => {
@@ -734,8 +782,8 @@ export default function VentesDetaillees() {
           <div className="divide-y divide-slate-100">
             {visibleProducts.map((product) => {
               const isOpen = expanded.has(product.productId);
-              const remaining = product.currentStock;
-              const initial = remaining === null ? null : remaining + product.soldQuantity;
+              const remaining = product.closingStock;
+              const initial = product.openingStock;
               const barBase = initial && initial > 0 ? initial : product.soldQuantity || 1;
 
               return (
@@ -939,8 +987,10 @@ export default function VentesDetaillees() {
       </div>
 
       <p className="px-2 text-xs text-slate-400">
-        Stock initial = reste actuel + quantités vendues sur la période. Les ventes annulées ou retournées au stock
-        ne sont pas comptées.
+        {stockAtPeriod
+          ? 'Stock initial = stock avant les ventes de la période (début du jour, de la semaine, du mois ou de l\'année), relevé dans les mouvements de stock. Reste = stock à la fin de la période.'
+          : 'Historique des mouvements indisponible : stock initial estimé (reste + quantités vendues).'}{' '}
+        Les ventes annulées ou retournées au stock ne sont pas comptées.
       </p>
     </section>
   );
