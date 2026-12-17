@@ -12,6 +12,7 @@ type ProductStatus = 'sold' | 'not_sold' | 'never_sold';
 type StatusFilter = 'all' | ProductStatus;
 type TopFilter = 10 | 25 | 50 | 100 | 500 | 'all';
 type SortKey = 'quantity' | 'revenue';
+type SortDirection = 'desc' | 'asc'; // desc = plus vendus, asc = moins vendus
 
 interface RankedProduct {
   product_id: string;
@@ -19,7 +20,9 @@ interface RankedProduct {
   code?: string | null;
   category?: string | null;
   currency?: string | null;
-  stock: number;
+  stock: number; // reste actuel
+  stock_before: number; // stock avant les ventes de la période
+  stock_after: number; // stock à la fin de la période
   selling_price: number;
   period_quantity: number;
   period_revenue: number;
@@ -62,6 +65,7 @@ export default function TopProduits() {
   const [topFilter, setTopFilter] = useState<TopFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortKey, setSortKey] = useState<SortKey>('quantity');
+  const [direction, setDirection] = useState<SortDirection>('desc');
   const [search, setSearch] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
@@ -91,16 +95,17 @@ export default function TopProduits() {
     return [...products].sort((a, b) => {
       if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
       if (a.status === 'sold') {
+        const sign = direction === 'desc' ? 1 : -1; // asc = moins vendus d'abord
         const primary =
           sortKey === 'quantity'
             ? b.period_quantity - a.period_quantity
             : b.period_revenue - a.period_revenue;
-        if (primary !== 0) return primary;
+        if (primary !== 0) return sign * primary;
         const secondary =
           sortKey === 'quantity'
             ? b.period_revenue - a.period_revenue
             : b.period_quantity - a.period_quantity;
-        if (secondary !== 0) return secondary;
+        if (secondary !== 0) return sign * secondary;
       }
       if (a.status === 'not_sold') {
         const la = a.last_sale_at ? new Date(a.last_sale_at).getTime() : 0;
@@ -109,7 +114,7 @@ export default function TopProduits() {
       }
       return a.name.localeCompare(b.name);
     });
-  }, [products, sortKey]);
+  }, [products, sortKey, direction]);
 
   const counts = useMemo(
     () => ({
@@ -147,13 +152,19 @@ export default function TopProduits() {
   // Revenir à la première page quand les filtres changent
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [statusFilter, search, topFilter, sortKey, range.start, range.end]);
+  }, [statusFilter, search, topFilter, sortKey, direction, range.start, range.end]);
 
   const totals = useMemo(() => {
     const byCurrency: Record<string, number> = {};
     let quantity = 0;
+    let before = 0;
+    let after = 0;
+    let remaining = 0;
     filtered.forEach((p) => {
       quantity += p.period_quantity;
+      before += p.stock_before;
+      after += p.stock_after;
+      remaining += p.stock;
       const cur = p.currency || 'FC';
       byCurrency[cur] = (byCurrency[cur] || 0) + p.period_revenue;
     });
@@ -161,19 +172,21 @@ export default function TopProduits() {
       .filter(([, v]) => v !== 0)
       .map(([cur, v]) => formatMoney(v, cur))
       .join(' + ');
-    return { quantity, amounts: amounts || formatMoney(0, 'FC') };
+    return { quantity, before, after, remaining, amounts: amounts || formatMoney(0, 'FC') };
   }, [filtered]);
 
   const exportCsv = () => {
-    const header = ['Rang', 'Produit', 'Code', 'Catégorie', 'Statut', 'Stock', 'Qté vendue', 'Montant', 'Devise', 'Dernière vente'];
+    const header = ['Rang', 'Produit', 'Code', 'Catégorie', 'Statut', 'Stock avant', 'Qté vendue', 'Stock après', 'Reste', 'Montant', 'Devise', 'Dernière vente'];
     const rows = filtered.map((p) => [
       rankById.get(p.product_id) ?? '',
       p.name,
       p.code || '',
       p.category || '',
       STATUS_META[p.status].label,
-      p.stock,
+      p.stock_before,
       p.period_quantity,
+      p.stock_after,
+      p.stock,
       p.period_revenue,
       p.currency || 'FC',
       p.last_sale_at ? new Date(p.last_sale_at).toLocaleString('fr-FR') : '',
@@ -251,6 +264,19 @@ export default function TopProduits() {
               {n === 'all' ? 'Tous' : `Top ${n}`}
             </button>
           ))}
+          <div className="ml-2 flex overflow-hidden rounded-xl border border-slate-200">
+            {([['desc', 'Plus vendus'], ['asc', 'Moins vendus']] as const).map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setDirection(value)}
+                className={`px-3 py-2 text-sm font-bold transition-colors ${
+                  direction === value ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <span className="ml-2 text-sm font-bold text-slate-600">Classer par :</span>
           <select
             value={sortKey}
@@ -302,9 +328,11 @@ export default function TopProduits() {
                   <th className="py-3 pr-2 font-medium">Rang</th>
                   <th className="py-3 font-medium">Produit</th>
                   <th className="py-3 font-medium">Statut</th>
-                  <th className="py-3 text-right font-medium">Stock</th>
+                  <th className="py-3 text-right font-medium">Stock avant</th>
                   <th className="py-3 text-right font-medium">Qté vendue</th>
                   <th className="py-3 text-right font-medium">Montant</th>
+                  <th className="py-3 text-right font-medium">Stock après</th>
+                  <th className="py-3 text-right font-medium">Reste</th>
                   <th className="py-3 pl-4 font-medium">Dernière vente</th>
                 </tr>
               </thead>
@@ -323,12 +351,14 @@ export default function TopProduits() {
                       <td className="py-3">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${meta.className}`}>{meta.label}</span>
                       </td>
-                      <td className={`py-3 text-right ${p.stock <= 0 ? 'font-bold text-red-600' : ''}`}>
-                        {fmtNumber(p.stock)}
-                      </td>
+                      <td className="py-3 text-right">{fmtNumber(p.stock_before)}</td>
                       <td className="py-3 text-right font-bold text-blue-600">{fmtNumber(p.period_quantity)}</td>
                       <td className="py-3 text-right font-medium">
                         {formatMoney(p.period_revenue, p.currency || 'FC')}
+                      </td>
+                      <td className="py-3 text-right">{fmtNumber(p.stock_after)}</td>
+                      <td className={`py-3 text-right font-bold ${p.stock <= 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                        {fmtNumber(p.stock)}
                       </td>
                       <td className="py-3 pl-4 text-xs text-slate-500">
                         {p.status === 'never_sold' ? 'Jamais' : fmtDateTime(p.last_sale_at)}
@@ -339,11 +369,14 @@ export default function TopProduits() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-slate-200 bg-slate-50">
-                  <td className="py-3 pr-2 font-black text-slate-800" colSpan={4}>
+                  <td className="py-3 pr-2 font-black text-slate-800" colSpan={3}>
                     TOTAL ({fmtNumber(filtered.length)} produit{filtered.length > 1 ? 's' : ''})
                   </td>
+                  <td className="py-3 text-right font-black">{fmtNumber(totals.before)}</td>
                   <td className="py-3 text-right font-black">{fmtNumber(totals.quantity)}</td>
                   <td className="py-3 text-right font-black text-blue-700">{totals.amounts}</td>
+                  <td className="py-3 text-right font-black">{fmtNumber(totals.after)}</td>
+                  <td className="py-3 text-right font-black">{fmtNumber(totals.remaining)}</td>
                   <td />
                 </tr>
               </tfoot>
@@ -373,7 +406,9 @@ export default function TopProduits() {
       )}
 
       <p className="px-5 pb-4 text-xs text-slate-400">
-        « Non vendu » : déjà vendu auparavant mais pas sur cette période. « Jamais vendu » : aucune vente enregistrée.
+        Stock avant = stock avant les ventes de la période · Stock après = stock à la fin de la période · Reste = stock
+        actuel. « Non vendu » : déjà vendu auparavant mais pas sur cette période. « Jamais vendu » : aucune vente
+        enregistrée. « Moins vendus » : les produits vendus classés du moins vendu au plus vendu, suivis des non vendus.
         Les ventes annulées ou retournées ne sont pas comptées.
       </p>
     </div>
