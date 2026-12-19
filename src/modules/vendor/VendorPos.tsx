@@ -21,7 +21,8 @@ import {
   Clock,
   AlertTriangle,
   PackageX,
-  Wallet
+  Wallet,
+  LogOut
 } from 'lucide-react';
 import { observer } from 'mobx-react-lite';
 import { Link } from 'react-router-dom';
@@ -534,7 +535,13 @@ CartModal.displayName = 'CartModal';
 const VendorPos = observer(() => {
   const isOnline = useOnline();
   const { toast } = useToast();
-  const { user } = useAuthStore();
+  const { user, logout } = useAuthStore();
+
+  const handleLogout = useCallback(() => {
+    if (window.confirm('Voulez-vous vraiment vous déconnecter ?')) {
+      logout();
+    }
+  }, [logout]);
 
   // Mode caisse : lien vers /cash-register (caissier → encaisser ; vendeur → suivre ses ventes)
   const [cashMode, setCashMode] = useState<{ enabled: boolean; isCashier: boolean }>({
@@ -965,6 +972,15 @@ const VendorPos = observer(() => {
               </Link>
             )}
             {!isOnline && <WifiOff size={16} className="text-amber-500" />}
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Se déconnecter"
+              className="flex items-center gap-1.5 rounded-xl bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50"
+            >
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Déconnexion</span>
+            </button>
           </div>
         </div>
       </header>

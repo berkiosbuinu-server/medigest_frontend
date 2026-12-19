@@ -184,11 +184,8 @@ const VendorLayout = () => {
     );
   }
   
-  // Le vendeur peut avoir le rôle 'seller' ou 'vendeur'
-  const isSeller = user?.role === 'seller' || user?.role === 'vendeur';
-  
-  if (!isSeller) {
-    console.log('Accès refusé - VendorLayout:', { role: user?.role });
+  // L'espace POS est ouvert à tous les utilisateurs connectés (quel que soit leur rôle)
+  if (!user) {
     return <Navigate to="/login" replace />;
   }
   
